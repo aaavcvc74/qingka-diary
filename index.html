@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2b53c">
+<meta name="description" content="轻卡日记：饮食、水分、运动、体重与经期打卡，双人互记，数据存本机">
+<meta property="og:title" content="轻卡日记 · 饮食运动打卡">
+<meta property="og:description" content="记一餐、水分打卡、趋势图、双人互记，打开链接就能用">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="轻卡日记">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>轻卡日记 · 饮食运动打卡</title>
+<style>
+:root{
+  --bg:#fff7e8; --card:#fffdf7; --card2:#fff1d6; --text:#5b3a1e; --muted:#9a7b57;
+  --accent:#e8890c; --accent2:#f2b53c; --on-accent:#fffaf0; --border:#f0dcba;
+  --good:#5d9c59; --bad:#d9534f; --shadow:0 2px 10px rgba(160,110,40,.12);
+}
+html[data-theme="dark"]{
+  --bg:#2a1d12; --card:#38271a; --card2:#45301f; --text:#f3e2c7; --muted:#c4a37c;
+  --accent:#f0a832; --accent2:#f2b53c; --on-accent:#3a2410; --border:#5a4028;
+  --good:#8fce8a; --bad:#ff9a94; --shadow:0 2px 10px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  font-size:16px;line-height:1.55;padding-bottom:96px}
+header{position:sticky;top:0;z-index:20;background:var(--bg);padding:14px 16px 8px;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;flex:1}
+main{max-width:640px;margin:0 auto;padding:8px 14px 24px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:18px;
+  padding:16px;margin:14px 0;box-shadow:var(--shadow)}
+.card h2{font-size:17px;margin:0 0 10px}
+.card h3{font-size:15px;margin:14px 0 8px}
+.muted{color:var(--muted);font-size:14px}
+.small{font-size:13px}
+button{font:inherit;cursor:pointer;border-radius:14px;border:1px solid var(--border);
+  background:var(--card2);color:var(--text);min-height:48px;padding:10px 16px}
+button:active{transform:scale(.98)}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700}
+button.big{width:100%;min-height:56px;font-size:17px;margin:8px 0}
+button.danger{color:var(--bad)}
+button.chip{min-height:44px;border-radius:999px;padding:8px 14px}
+button.chip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+input,select,textarea{font:inherit;width:100%;min-height:48px;padding:10px 12px;border-radius:12px;
+  border:1px solid var(--border);background:var(--card);color:var(--text)}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+nav#tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);
+  border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav#tabs button{flex:1;border:none;background:none;border-radius:0;min-height:60px;
+  font-size:14px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0}
+nav#tabs button.on{color:var(--accent);font-weight:700}
+nav#tabs .ico{font-size:20px;line-height:1}
+.ringwrap{display:flex;align-items:center;gap:18px}
+.ringnum{font-size:30px;font-weight:800}
+.mealitem{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px dashed var(--border)}
+.mealitem:last-child{border-bottom:none}
+.mealitem img{width:56px;height:56px;object-fit:cover;border-radius:12px}
+.mealitem .grow{flex:1;min-width:0}
+.mealitem .name{font-weight:600;word-break:break-word}
+.iconbtn{flex:0 0 auto;min-width:48px;padding:10px 12px}
+.progress{height:14px;background:var(--card2);border-radius:999px;overflow:hidden}
+.progress>div{height:100%;background:var(--accent2);border-radius:999px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:170px;position:relative;margin-top:10px}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.bar .col{width:100%;max-width:34px;background:var(--accent2);border-radius:8px 8px 0 0;min-height:3px}
+.bar .lab{font-size:11px;color:var(--muted);margin-top:4px}
+.targetline{position:absolute;left:0;right:0;border-top:2px dashed var(--bad)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px}
+.foodgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.foodgrid button{text-align:left;min-height:64px}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(60,35,10,.45);display:flex;
+  align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;
+  border-radius:22px 22px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0 0 6px;font-size:19px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:60;
+  background:var(--text);color:var(--bg);padding:12px 18px;border-radius:999px;max-width:90vw;text-align:center}
+.hidden{display:none!important}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal button{min-height:44px;padding:6px 0;border-radius:12px}
+.cal button.period{background:#f6c6d3;color:#7a2740;border-color:#e79fb4}
+html[data-theme="dark"] .cal button.period{background:#6e3549;color:#ffd7e2}
+.switchrow{display:flex;align-items:center;gap:12px;padding:10px 0}
+.switchrow .grow{flex:1}
+input[type="checkbox"]{width:26px;height:26px;min-height:26px;flex:0 0 auto}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:18px 14px 8px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🍯 轻卡日记</h1>
+  <button id="profileSwitch" class="chip" aria-label="切换记录对象"></button>
+  <button id="themeBtn" class="chip" aria-label="切换外观">外观</button>
+</header>
+<main id="app" aria-live="polite"></main>
+<footer>轻卡日记 v1.0 本地版 · 数据存本机，请定期导出备份<br>
+营养数据为常见参考估算值（约），仅供参考，不提供疾病诊断或治疗建议</footer>
+<nav id="tabs" aria-label="主导航"></nav>
+<div id="modalRoot"></div>
+<div id="toastRoot"></div>
+<script>
+"use strict";
+/* ============ 工具 ============ */
+const $=(s,r=document)=>r.querySelector(s);
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;
+  if(text!==undefined&&text!==null)e.textContent=String(text);return e;}
+function btn(text,cls,onClick,aria){const b=el("button",cls||"",text);b.type="button";
+  if(aria)b.setAttribute("aria-label",aria);if(onClick)b.addEventListener("click",onClick);return b;}
+function uid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);}
+function shortId(){return Math.random().toString(36).slice(2,8).toUpperCase();}
+function todayStr(d=new Date()){const p=n=>String(n).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());}
+function addDays(dateStr,n){const d=new Date(dateStr+"T12:00:00");d.setDate(d.getDate()+n);return todayStr(d);}
+function num(v){const n=parseFloat(v);return isFinite(n)?n:0;}
+function round1(n){return Math.round(n*10)/10;}
+function toast(msg){const t=el("div","toast",msg);$("#toastRoot").appendChild(t);
+  setTimeout(()=>t.remove(),2600);}
+const MEALS={b:"早餐",l:"午餐",d:"晚餐",s:"加餐"};
+
+/* ============ 食物库（每份约值） ============ */
+/* [名称, 分类, 份量, 热量kcal, 蛋白g, 脂肪g, 碳水g] */
+const FOODS=[
+["白米饭","主食","1碗约200g",232,4.5,0.3,54],["糙米饭","主食","1碗约200g",220,5,1.5,46],
+["面条","主食","1碗约200g",280,9,1,58],["馒头","主食","1个约100g",223,7,1.1,47],
+["包子(肉)","主食","1个约100g",250,9,9,33],["饺子","主食","10个约200g",420,16,16,52],
+["馄饨","主食","1碗约250g",380,15,12,50],["炒饭","主食","1份约300g",550,12,18,82],
+["炒面","主食","1份约300g",580,14,22,78],["米粉","主食","1碗约250g",350,7,6,66],
+["红薯","主食","1个约200g",172,3,0.4,40],["玉米","主食","1根约200g",224,7,2.4,44],
+["燕麦粥","主食","1碗约250g",190,7,3,32],["全麦面包","主食","2片约60g",150,6,2,27],
+["黄焖鸡米饭","外卖","1份",750,38,28,88],["麻辣烫","外卖","1份约500g",650,28,32,62],
+["兰州拉面","外卖","1碗",600,24,14,92],["螺蛳粉","外卖","1份",750,18,30,98],
+["酸辣粉","外卖","1碗",480,8,18,70],["盖浇饭","外卖","1份",700,26,24,92],
+["煲仔饭","外卖","1份",720,28,26,90],["沙县鸡腿饭","外卖","1份",680,34,22,86],
+["凉皮","外卖","1份",420,9,12,66],["肉夹馍","外卖","1个",450,16,20,50],
+["煎饼果子","外卖","1个",480,14,20,58],["手抓饼","外卖","1个",520,11,28,55],
+["汉堡","外卖","1个",600,25,27,60],["薯条(中份)","外卖","1份",320,4,17,40],
+["炸鸡","外卖","1块约150g",380,24,26,14],["披萨","外卖","2角",560,22,24,62],
+["寿司","外卖","8个",420,14,8,70],["沙拉(鸡胸)","外卖","1份",320,32,10,24],
+["鸡胸肉","肉蛋","100g",133,31,1.2,0],["鸡蛋","肉蛋","1个约50g",72,6.3,5,0.4],
+["水煮蛋","肉蛋","1个",72,6.3,5,0.4],["煎蛋","肉蛋","1个",110,6.5,8.5,0.5],
+["牛肉(瘦)","肉蛋","100g",180,26,8,0],["猪肉(瘦)","肉蛋","100g",210,27,11,0],
+["排骨","肉蛋","100g",280,20,22,0],["鸡腿(去皮)","肉蛋","100g",170,26,7,0],
+["鱼肉","肉蛋","100g",120,22,3.5,0],["虾","肉蛋","100g",99,21,0.7,1],
+["豆腐","肉蛋","100g",82,8,4.8,1.5],["牛奶","奶豆","250ml",155,8,8.5,12],
+["酸奶","奶豆","200g",140,6,4,20],["无糖酸奶","奶豆","200g",120,10,4,9],
+["豆浆(无糖)","奶豆","300ml",90,9,4.5,4],["奶酪","奶豆","1片约20g",70,4.5,5.5,0.5],
+["西兰花","蔬果","150g",51,4.2,0.6,8],["番茄炒蛋","蔬果","1份约200g",180,9,12,10],
+["青菜(炒)","蔬果","150g",70,2.5,5,4],["土豆丝","蔬果","150g",160,3,7,22],
+["苹果","蔬果","1个约180g",95,0.5,0.3,25],["香蕉","蔬果","1根约120g",105,1.3,0.4,27],
+["橙子","蔬果","1个约150g",70,1.4,0.2,17],["西瓜","蔬果","300g",90,1.8,0.5,23],
+["葡萄","蔬果","200g",138,1.4,0.4,36],["哈密瓜","蔬果","200g",68,1.2,0.4,16],
+["草莓","蔬果","200g",64,1.4,0.6,15],["牛油果","蔬果","半个约70g",112,1.4,10,6],
+["奶茶(全糖)","饮品","500ml",450,4,16,72],["奶茶(三分糖)","饮品","500ml",320,4,14,46],
+["美式咖啡","饮品","350ml",10,1,0,1],["拿铁","饮品","350ml",150,8,7,13],
+["可乐","饮品","330ml",139,0,0,35],["无糖可乐","饮品","330ml",2,0,0,0],
+["果汁","饮品","300ml",135,1.5,0.5,32],["啤酒","饮品","500ml",215,2,0,18],
+["巧克力蛋糕","零食","1块约80g",320,4,16,42],["威化饼干","零食","1包约50g",270,3,14,34],
+["薯片","零食","1包约70g",380,4,24,36],["坚果混合","零食","30g",180,6,16,5],
+["冰淇淋","零食","1个约100g",210,3.5,11,25],["蛋挞","零食","1个",220,4,13,22]
+];
+
+/* ============ 状态 ============ */
+const LS_KEY="qingka_local_v1";
+function blankProfile(name){return{id:shortId(),name:name,
+  info:{gender:"f",age:"",height:"",weight:"",activity:"light",goal:"lose",targetWeight:""},
+  customTarget:null,waterGoal:2000,periodPrivate:true,periodDays:{},
+  days:{},checkins:{},weights:{}};}
+function defaultState(){return{v:1,roomCode:shortId(),active:"p1",viewDate:todayStr(),
+  profiles:{p1:blankProfile("我"),p2:blankProfile("伙伴")},
+  corrMem:{},userFoods:[],templates:[],recent:[],favs:[],
+  prefs:{mode:"",allergens:""},
+  remind:{water:false,waterEvery:2,meals:false,bTime:"08:00",lTime:"12:00",dTime:"18:30",night:false,nightTime:"22:00"},
+  appear:{theme:"auto"},ai:{key:"",endpoint:"",model:""}};}
+let S;
+try{S=JSON.parse(localStorage.getItem(LS_KEY))||defaultState();}
+catch(e){S=defaultState();}
+if(!S.profiles||!S.profiles.p1)S=defaultState();
+let tab="today";
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S));}
+  catch(e){toast("本地存储已满，请导出备份后删除一些照片");}
+  const used=(localStorage.getItem(LS_KEY)||"").length;
+  if(used>4*1024*1024)toast("存储接近上限（约"+round1(used/1048576)+"MB），建议导出备份");}
+function P(key){return S.profiles[key||S.active];}
+function dayOf(prof,date){if(!prof.days[date])prof.days[date]={meals:[],exs:[],water:0};
+  const d=prof.days[date];d.meals=d.meals||[];d.exs=d.exs||[];d.water=d.water||0;return d;}
+function dayTotals(prof,date){const d=prof.days[date]||{meals:[],exs:[],water:0};
+  const t={k:0,pr:0,f:0,c:0,exK:0,water:d.water||0};
+  (d.meals||[]).forEach(m=>{t.k+=num(m.k);t.pr+=num(m.pr);t.f+=num(m.f);t.c+=num(m.c);});
+  (d.exs||[]).forEach(e=>{t.exK+=num(e.kcal);});return t;}
+function calorieTarget(prof){
+  if(prof.customTarget)return num(prof.customTarget);
+  const i=prof.info,w=num(i.weight),h=num(i.height),a=num(i.age);
+  if(!w||!h||!a)return 1800;
+  let bmr=10*w+6.25*h-5*a+(i.gender==="m"?5:-161);
+  const act={sedentary:1.2,light:1.375,moderate:1.55,active:1.725}[i.activity]||1.375;
+  let t=bmr*act;
+  if(i.goal==="lose")t-=400;else if(i.goal==="gain")t+=300;
+  return Math.max(1200,Math.round(t));}
+function streak(prof){let n=0,d=todayStr();
+  if(!prof.checkins[d])d=addDays(d,-1);
+  while(prof.checkins[d]){n++;d=addDays(d,-1);}return n;}
+
+/* ============ 主题 ============ */
+function applyTheme(){const t=S.appear.theme;
+  const dark=t==="dark"||(t==="auto"&&window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme",dark?"dark":"light");}
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);
+
+/* ============ 弹窗 ============ */
+function openSheet(title){closeSheet();
+  const modal=el("div","modal");modal.id="modal";
+  const sheet=el("div","sheet");sheet.setAttribute("role","dialog");
+  sheet.setAttribute("aria-label",title);
+  sheet.appendChild(el("h2","",title));
+  modal.appendChild(sheet);
+  modal.addEventListener("click",e=>{if(e.target===modal)closeSheet();});
+  $("#modalRoot").appendChild(modal);return sheet;}
+function closeSheet(){const m=$("#modal");if(m)m.remove();}
+function field(sheet,labelText,input){const l=el("label","",labelText);
+  sheet.appendChild(l);sheet.appendChild(input);return input;}
+function textInput(value,ph,type){const i=el("input");i.type=type||"text";
+  i.value=value===undefined||value===null?"":value;if(ph)i.placeholder=ph;return i;}
+function numInput(value,ph){const i=textInput(value,ph,"number");i.inputMode="decimal";i.step="any";return i;}
+function selectInput(options,value){const s=el("select");
+  options.forEach(([v,t])=>{const o=el("option","",t);o.value=v;if(v===value)o.selected=true;s.appendChild(o);});
+  return s;}
+function switchRow(parent,labelText,checked,onChange){
+  const row=el("div","switchrow");const lab=el("div","grow",labelText);
+  const cb=el("input");cb.type="checkbox";cb.checked=!!checked;
+  cb.setAttribute("aria-label",labelText);
+  cb.addEventListener("change",()=>onChange(cb.checked));
+  row.appendChild(lab);row.appendChild(cb);parent.appendChild(row);return cb;}
+
+/* ============ 照片 ============ */
+function pickPhoto(useCamera,cb){
+  const inp=el("input");inp.type="file";inp.accept="image/*";
+  if(useCamera)inp.setAttribute("capture","environment");
+  inp.addEventListener("change",()=>{
+    const file=inp.files&&inp.files[0];if(!file)return;
+    const img=new Image();const url=URL.createObjectURL(file);
+    img.onload=()=>{const max=800;let w=img.width,h=img.height;
+      const scale=Math.min(1,max/Math.max(w,h));w=Math.round(w*scale);h=Math.round(h*scale);
+      const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+      cv.getContext("2d").drawImage(img,0,0,w,h);
+      URL.revokeObjectURL(url);
+      cb(cv.toDataURL("image/jpeg",0.72));};
+    img.onerror=()=>toast("图片读取失败");
+    img.src=url;});
+  inp.click();}
+
+/* ============ 记一餐 ============ */
+function openMealEditor(profKey,date,meal){
+  const prof=P(profKey);const isNew=!meal;
+  meal=meal||{id:uid(),name:"",label:"",k:"",pr:"",f:"",c:"",meal:"l",
+    time:new Date().toTimeString().slice(0,5),photo:null};
+  const sheet=openSheet((isNew?"记一餐":"编辑餐食")+" · "+prof.name);
+  const dateIn=field(sheet,"日期",textInput(date,"","date"));
+  const row=el("div","row");sheet.appendChild(row);
+  const mealWrap=el("div");mealWrap.appendChild(el("label","","餐次"));
+  const mealSel=selectInput(Object.entries(MEALS),meal.meal);mealWrap.appendChild(mealSel);row.appendChild(mealWrap);
+  const timeWrap=el("div");timeWrap.appendChild(el("label","","时间"));
+  const timeIn=textInput(meal.time,"","time");timeWrap.appendChild(timeIn);row.appendChild(timeWrap);
+  const nameIn=field(sheet,"食物名称",textInput(meal.name,"例如：黄焖鸡米饭"));
+  const labelIn=field(sheet,"份量说明",textInput(meal.label,"例如：1份 / 约300g"));
+  const grid=el("div","grid2");sheet.appendChild(grid);
+  const kWrap=el("div");kWrap.appendChild(el("label","","热量 kcal（约）"));
+  const kIn=numInput(meal.k);kWrap.appendChild(kIn);grid.appendChild(kWrap);
+  const prWrap=el("div");prWrap.appendChild(el("label","","蛋白 g（约）"));
+  const prIn=numInput(meal.pr);prWrap.appendChild(prIn);grid.appendChild(prWrap);
+  const fWrap=el("div");fWrap.appendChild(el("label","","脂肪 g（约）"));
+  const fIn=numInput(meal.f);fWrap.appendChild(fIn);grid.appendChild(fWrap);
+  const cWrap=el("div");cWrap.appendChild(el("label","","碳水 g（约）"));
+  const cIn=numInput(meal.c);cWrap.appendChild(cIn);grid.appendChild(cWrap);
+  let photo=meal.photo||null;
+  const photoBox=el("div");sheet.appendChild(photoBox);
+  function drawPhoto(){photoBox.textContent="";
+    if(photo){const img=el("img");img.src=photo;img.alt="餐食照片";
+      img.style.cssText="width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin-top:12px";
+      photoBox.appendChild(img);
+      photoBox.appendChild(btn("删除照片","danger",()=>{photo=null;drawPhoto();}));}}
+  drawPhoto();
+  const photoRow=el("div","grid2");photoRow.style.marginTop="12px";sheet.appendChild(photoRow);
+  photoRow.appendChild(btn("📷 拍照","",()=>pickPhoto(true,d=>{photo=d;drawPhoto();})));
+  photoRow.appendChild(btn("🖼 从相册选图","",()=>pickPhoto(false,d=>{photo=d;drawPhoto();})));
+  sheet.appendChild(btn("从食物库选，自动填热量","big",()=>{
+    openFoodLibrary(food=>{nameIn.value=food[0];labelIn.value=food[2];
+      kIn.value=food[3];prIn.value=food[4];fIn.value=food[5];cIn.value=food[6];},true);}));
+  sheet.appendChild(btn("AI 拍照识别（可选）","big",()=>openAI(meal,photo)));
+  sheet.appendChild(btn("保存","primary big",()=>{
+    if(!nameIn.value.trim()){toast("先填食物名称");return;}
+    const targetDate=dateIn.value||date;
+    const rec={id:meal.id,name:nameIn.value.trim(),label:labelIn.value.trim(),
+      k:num(kIn.value),pr:num(prIn.value),f:num(fIn.value),c:num(cIn.value),
+      meal:mealSel.value,time:timeIn.value,photo:photo};
+    if(!isNew&&targetDate===date){
+      const arr=dayOf(prof,date).meals;const i=arr.findIndex(m=>m.id===meal.id);
+      if(i>=0)arr[i]=rec;else arr.push(rec);
+    }else{
+      if(!isNew){const arr=dayOf(prof,date).meals;
+        const i=arr.findIndex(m=>m.id===meal.id);if(i>=0)arr.splice(i,1);}
+      dayOf(prof,targetDate).meals.push(rec);
+    }
+    S.corrMem[rec.name]={k:rec.k,pr:rec.pr,f:rec.f,c:rec.c,t:Date.now()};
+    S.recent=[rec.name].concat(S.recent.filter(n=>n!==rec.name)).slice(0,20);
+    save();closeSheet();render();toast("已保存");}));
+  if(!isNew)sheet.appendChild(btn("删除这条记录","danger big",()=>{
+    const arr=dayOf(prof,date).meals;const i=arr.findIndex(m=>m.id===meal.id);
+    if(i>=0)arr.splice(i,1);save();closeSheet();render();toast("已删除");}));
+  sheet.appendChild(btn("取消","big",closeSheet));}
+
+function openFoodLibrary(onPick,returnToEditor){
+  const sheet=openSheet("食物库");
+  const search=field(sheet,"搜索食物",textInput("","输入名称，例如：鸡"));
+  const cats=["全部"].concat([...new Set(FOODS.map(f=>f[1]))]);
+  let cat="全部";
+  const chipRow=el("div","row");chipRow.style.margin="10px 0";sheet.appendChild(chipRow);
+  const list=el("div","foodgrid");sheet.appendChild(list);
+  const custom=S.userFoods.map(f=>[f.n,f.cat||"自定义",f.p||"1份",num(f.k),num(f.pr),num(f.f),num(f.c)]);
+  const corr=Object.entries(S.corrMem).map(([n,v])=>[n,"我的修正","1份",num(v.k),num(v.pr),num(v.f),num(v.c)]);
+  function draw(){
+    chipRow.textContent="";
+    cats.concat(custom.length?["自定义"]:[],corr.length?["我的修正"]:[]).forEach(c=>{
+      chipRow.appendChild(btn(c,"chip"+(c===cat?" on":""),()=>{cat=c;draw();}));});
+    list.textContent="";
+    const q=search.value.trim();
+    FOODS.concat(custom,corr)
+      .filter(f=>(cat==="全部"||f[1]===cat)&&(!q||f[0].includes(q)))
+      .forEach(f=>{
+        const b=btn("","",()=>{if(onPick){closeSheet();onPick(f);}
+          else{openMealEditor(S.active,S.viewDate,
+            {id:uid(),name:f[0],label:f[2],k:f[3],pr:f[4],f:f[5],c:f[6],meal:"l",
+             time:new Date().toTimeString().slice(0,5),photo:null});}});
+        b.appendChild(el("div","",f[0]));
+        b.appendChild(el("div","muted small",f[2]+" · 约"+f[3]+" kcal"));
+        list.appendChild(b);});
+    if(!list.children.length)list.appendChild(el("p","muted","没找到，换个关键词试试"));}
+  search.addEventListener("input",draw);draw();
+  sheet.appendChild(btn("＋ 添加自定义食物","big",()=>{
+    const s2=openSheet("自定义食物");
+    const n=field(s2,"名称",textInput(""));
+    const p=field(s2,"份量",textInput("1份"));
+    const k=field(s2,"热量 kcal（约）",numInput(""));
+    const pr=field(s2,"蛋白 g",numInput(""));
+    const f=field(s2,"脂肪 g",numInput(""));
+    const c=field(s2,"碳水 g",numInput(""));
+    s2.appendChild(btn("保存到食物库","primary big",()=>{
+      if(!n.value.trim()){toast("先填名称");return;}
+      S.userFoods.push({n:n.value.trim(),p:p.value,k:num(k.value),pr:num(pr.value),
+        f:num(f.value),c:num(c.value),cat:"自定义",g:"",user:true});
+      save();toast("已添加");openFoodLibrary(onPick,returnToEditor);}));
+    s2.appendChild(btn("返回","big",()=>openFoodLibrary(onPick,returnToEditor)));}));
+  sheet.appendChild(btn("关闭","big",closeSheet));}
+
+function openAI(meal,photo){
+  const sheet=openSheet("AI 拍照识别");
+  if(!S.ai.key){
+    sheet.appendChild(el("p","","本地版没有内置 AI 服务。你可以在「我的 → AI 设置」里填自己的 API Key（只存这台设备，请勿把导出文件发给别人），识别会直连你填的服务商。"));
+    sheet.appendChild(el("p","muted","不填也没关系：用食物库选，或者手动填热量，一样能记。"));
+    sheet.appendChild(btn("去填 API Key","primary big",()=>{tab="mine";closeSheet();render();}));
+    sheet.appendChild(btn("关闭","big",closeSheet));return;}
+  sheet.appendChild(el("p","muted","选一张食物照片，识别结果只是约值，保存前可以改。"));
+  const row=el("div","grid2");sheet.appendChild(row);
+  const run=dataUrl=>{
+    sheet.appendChild(el("p","","识别中…"));
+    const endpoint=S.ai.endpoint||"https://api.openai.com/v1/chat/completions";
+    fetch(endpoint,{method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.ai.key},
+      body:JSON.stringify({model:S.ai.model||"gpt-4o-mini",messages:[{role:"user",content:[
+        {type:"text",text:"识别图中食物，只返回JSON数组，每项含 name,label,k,pr,f,c（热量kcal、蛋白/脂肪/碳水克，均为估算约值）。不要其他文字。"},
+        {type:"image_url",image_url:{url:dataUrl}}]}]})})
+    .then(r=>r.json()).then(j=>{
+      const txt=(j.choices&&j.choices[0]&&j.choices[0].message.content)||"";
+      const m=txt.match(/\[[\s\S]*\]/);if(!m)throw new Error("parse");
+      const items=JSON.parse(m[0]);
+      sheet.appendChild(el("h3","","识别结果（约）"));
+      items.forEach(it=>{
+        sheet.appendChild(btn(it.name+" · 约"+num(it.k)+" kcal","big",()=>{
+          openMealEditor(S.active,S.viewDate,{id:uid(),name:String(it.name||""),
+            label:String(it.label||"1份"),k:num(it.k),pr:num(it.pr),f:num(it.f),c:num(it.c),
+            meal:"l",time:new Date().toTimeString().slice(0,5),photo:dataUrl});}));});
+    }).catch(()=>toast("识别失败，检查 Key/接口地址，或改用食物库"));};
+  row.appendChild(btn("📷 拍照识别","",()=>pickPhoto(true,run)));
+  row.appendChild(btn("🖼 从相册选图","",()=>pickPhoto(false,run)));
+  if(photo)sheet.appendChild(btn("用刚才附的照片识别","primary big",()=>run(photo)));
+  sheet.appendChild(btn("关闭","big",closeSheet));}
+
+/* ============ 页面 ============ */
+function dateBar(parent){
+  const row=el("div","row");row.style.margin="6px 0";
+  row.appendChild(btn("‹ 前一天","chip",()=>{S.viewDate=addDays(S.viewDate,-1);render();}));
+  const d=textInput(S.viewDate,"","date");d.setAttribute("aria-label","选择日期");
+  d.addEventListener("change",()=>{if(d.value){S.viewDate=d.value;render();}});
+  row.appendChild(d);
+  row.appendChild(btn("后一天 ›","chip",()=>{S.viewDate=addDays(S.viewDate,1);render();}));
+  if(S.viewDate!==todayStr())
+    row.appendChild(btn("回到今天","chip",()=>{S.viewDate=todayStr();render();}));
+  parent.appendChild(row);}
+
+function mealList(parent,profKey,date){
+  const prof=P(profKey);const day=prof.days[date];
+  const meals=(day&&day.meals)||[];
+  if(!meals.length){parent.appendChild(el("p","muted","还没有记录，点「记一餐」开始"));return;}
+  ["b","l","d","s"].forEach(mk=>{
+    const items=meals.filter(m=>m.meal===mk);if(!items.length)return;
+    parent.appendChild(el("h3","",MEALS[mk]+" · 约"+Math.round(items.reduce((s,m)=>s+num(m.k),0))+" kcal"));
+    items.forEach(m=>{
+      const row=el("div","mealitem");
+      if(m.photo){const img=el("img");img.src=m.photo;img.alt=m.name;row.appendChild(img);}
+      const grow=el("div","grow");
+      grow.appendChild(el("div","name",m.name));
+      grow.appendChild(el("div","muted small",
+        (m.time?m.time+" · ":"")+(m.label?m.label+" · ":"")+"约"+Math.round(num(m.k))+" kcal · 蛋白"+round1(num(m.pr))+"g 脂肪"+round1(num(m.f))+"g 碳水"+round1(num(m.c))+"g"));
+      row.appendChild(grow);
+      row.appendChild(btn("编辑","iconbtn",()=>openMealEditor(profKey,date,m),"编辑"+m.name));
+      parent.appendChild(row);});});}
+
+function pageToday(app){
+  const prof=P();const date=S.viewDate;const t=dayTotals(prof,date);
+  const target=calorieTarget(prof);
+  dateBar(app);
+  const card=el("section","card");app.appendChild(card);
+  card.appendChild(el("h2","","今日概览 · "+prof.name));
+  const wrap=el("div","ringwrap");card.appendChild(wrap);
+  const pct=Math.min(1,target?t.k/target:0);
+  const R=52,C=2*Math.PI*R;
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("width","130");svg.setAttribute("height","130");
+  svg.setAttribute("viewBox","0 0 130 130");svg.setAttribute("role","img");
+  svg.setAttribute("aria-label","今日摄入约"+Math.round(t.k)+"千卡，目标"+target+"千卡");
+  const mkCircle=(stroke,dash)=>{const c=document.createElementNS(svg.namespaceURI,"circle");
+    c.setAttribute("cx","65");c.setAttribute("cy","65");c.setAttribute("r",R);
+    c.setAttribute("fill","none");c.setAttribute("stroke",stroke);
+    c.setAttribute("stroke-width","13");c.setAttribute("stroke-linecap","round");
+    if(dash){c.setAttribute("stroke-dasharray",dash);
+      c.setAttribute("transform","rotate(-90 65 65)");}
+    return c;};
+  svg.appendChild(mkCircle("var(--card2)"));
+  svg.appendChild(mkCircle("var(--accent)",(C*pct)+" "+C));
+  const txt=document.createElementNS(svg.namespaceURI,"text");
+  txt.setAttribute("x","65");txt.setAttribute("y","62");txt.setAttribute("text-anchor","middle");
+  txt.setAttribute("font-size","24");txt.setAttribute("font-weight","800");
+  txt.setAttribute("fill","var(--text)");txt.textContent=Math.round(t.k);
+  svg.appendChild(txt);
+  const txt2=document.createElementNS(svg.namespaceURI,"text");
+  txt2.setAttribute("x","65");txt2.setAttribute("y","84");txt2.setAttribute("text-anchor","middle");
+  txt2.setAttribute("font-size","12");txt2.setAttribute("fill","var(--muted)");
+  txt2.textContent="/ "+target+" kcal";
+  svg.appendChild(txt2);wrap.appendChild(svg);
+  const info=el("div");
+  info.appendChild(el("div","","还可吃约 "+Math.max(0,Math.round(target-t.k))+" kcal"));
+  info.appendChild(el("div","muted","蛋白约"+round1(t.pr)+"g · 脂肪约"+round1(t.f)+"g · 碳水约"+round1(t.c)+"g"));
+  info.appendChild(el("div","muted","运动消耗约"+Math.round(t.exK)+" kcal（估算）"));
+  info.appendChild(el("div","muted","连续打卡 "+streak(prof)+" 天"));
+  wrap.appendChild(info);
+  card.appendChild(btn("＋ 从食物库记一餐","primary big",()=>openFoodLibrary(null)));
+  const row=el("div","grid2");card.appendChild(row);
+  row.appendChild(btn("✍️ 手动记一餐","",()=>openMealEditor(S.active,date,null)));
+  row.appendChild(btn("📷 拍照识别","",()=>openAI(null,null)));
+  if(S.templates.length){
+    card.appendChild(el("h3","","常用餐一键添加"));
+    S.templates.forEach(tp=>{
+      card.appendChild(btn(tp.name+"（"+(tp.items||[]).length+"项）","big",()=>{
+        (tp.items||[]).forEach(it=>dayOf(prof,date).meals.push({
+          id:uid(),name:it.name,label:it.label||"",k:num(it.k),pr:num(it.pr),
+          f:num(it.f),c:num(it.c),meal:it.meal||tp.meal||"l",
+          time:new Date().toTimeString().slice(0,5),photo:null}));
+        save();render();toast("已添加常用餐");}));});}
+
+  const water=el("section","card");app.appendChild(water);
+  water.appendChild(el("h2","","💧 水分打卡"));
+  water.appendChild(el("p","","已喝 "+t.water+" / "+prof.waterGoal+" ml"));
+  const bar=el("div","progress");const fill=el("div");
+  fill.style.width=Math.min(100,prof.waterGoal?t.water/prof.waterGoal*100:0)+"%";
+  bar.appendChild(fill);water.appendChild(bar);
+  const wrow=el("div","row");wrow.style.marginTop="12px";water.appendChild(wrow);
+  [100,250,500].forEach(ml=>wrow.appendChild(btn("+"+ml+"ml","",()=>{
+    dayOf(prof,date).water+=ml;save();render();})));
+  wrow.appendChild(btn("撤销","",()=>{const d=dayOf(prof,date);
+    d.water=Math.max(0,d.water-100);save();render();}));
+
+  const check=el("section","card");app.appendChild(check);
+  check.appendChild(el("h2","","✅ 每日打卡"));
+  const done=!!prof.checkins[date];
+  check.appendChild(el("p","",done?"这一天已打卡，连续 "+streak(prof)+" 天":"还没打卡，记完今天就点一下"));
+  check.appendChild(btn(done?"取消打卡":"打卡","primary big",()=>{
+    if(done)delete prof.checkins[date];
+    else prof.checkins[date]={t:new Date().toTimeString().slice(0,5)};
+    save();render();}));
+
+  const ex=el("section","card");app.appendChild(ex);
+  ex.appendChild(el("h2","","🏃 运动记录"));
+  const exs=(prof.days[date]&&prof.days[date].exs)||[];
+  if(!exs.length)ex.appendChild(el("p","muted","还没有运动记录"));
+  exs.forEach(e=>{
+    const row=el("div","mealitem");
+    const grow=el("div","grow");
+    grow.appendChild(el("div","name",e.name));
+    grow.appendChild(el("div","muted small",(e.mins?e.mins+"分钟 · ":"")+"消耗约"+Math.round(num(e.kcal))+" kcal"));
+    row.appendChild(grow);
+    row.appendChild(btn("删除","iconbtn danger",()=>{
+      const arr=dayOf(prof,date).exs;const i=arr.findIndex(x=>x.id===e.id);
+      if(i>=0)arr.splice(i,1);save();render();}));
+    ex.appendChild(row);});
+  ex.appendChild(btn("＋ 记录运动","big",()=>{
+    const sheet=openSheet("记录运动");
+    const n=field(sheet,"运动名称",textInput("","例如：快走"));
+    const mins=field(sheet,"时长（分钟）",numInput(""));
+    const kcal=field(sheet,"消耗 kcal（约）",numInput(""));
+    sheet.appendChild(btn("保存","primary big",()=>{
+      if(!n.value.trim()){toast("先填运动名称");return;}
+      dayOf(prof,date).exs.push({id:uid(),name:n.value.trim(),
+        mins:num(mins.value),kcal:num(kcal.value)});
+      save();closeSheet();render();}));
+    sheet.appendChild(btn("取消","big",closeSheet));}));
+  ex.appendChild(el("p","muted small","运动消耗为估算值，仅供参考；减脂优先控制饮食摄入，不建议用运动“补偿”多吃。"));
+
+  const mealsCard=el("section","card");app.appendChild(mealsCard);
+  mealsCard.appendChild(el("h2","","🍽 饮食记录 · "+prof.name));
+  mealList(mealsCard,S.active,date);
+  mealsCard.appendChild(btn("＋ 从食物库添加","big",()=>openFoodLibrary(null)));}
+
+function pieChart(parent,t){
+  const parts=[["蛋白",t.pr*4,t.pr,"#e8890c"],["脂肪",t.f*9,t.f,"#d9534f"],["碳水",t.c*4,t.c,"#5d9c59"]];
+  const total=parts.reduce((s,p)=>s+p[1],0);
+  if(!total){parent.appendChild(el("p","muted","这一天还没有饮食记录，记一餐后这里会显示营养占比"));return;}
+  const size=180,r=80,cx=90,cy=90;
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("width",size);svg.setAttribute("height",size);
+  svg.setAttribute("viewBox","0 0 180 180");svg.setAttribute("role","img");
+  svg.setAttribute("aria-label","三大营养占比饼图");
+  let angle=-Math.PI/2;
+  parts.forEach(p=>{
+    const frac=p[1]/total;if(frac<=0)return;
+    const a2=angle+frac*Math.PI*2;
+    const path=document.createElementNS(svg.namespaceURI,"path");
+    if(frac>=0.999){
+      path.setAttribute("d","M "+cx+" "+(cy-r)+" A "+r+" "+r+" 0 1 1 "+(cx-0.01)+" "+(cy-r)+" Z");
+    }else{
+      const x1=cx+r*Math.cos(angle),y1=cy+r*Math.sin(angle);
+      const x2=cx+r*Math.cos(a2),y2=cy+r*Math.sin(a2);
+      path.setAttribute("d","M "+cx+" "+cy+" L "+x1+" "+y1+
+        " A "+r+" "+r+" 0 "+(frac>0.5?1:0)+" 1 "+x2+" "+y2+" Z");}
+    path.setAttribute("fill",p[3]);svg.appendChild(path);angle=a2;});
+  const wrap=el("div","ringwrap");wrap.appendChild(svg);
+  const legend=el("div","legend");legend.style.flexDirection="column";
+  parts.forEach(p=>{
+    const line=el("div");
+    const dot=el("span","dot");dot.style.background=p[3];line.appendChild(dot);
+    line.appendChild(document.createTextNode(
+      p[0]+" "+Math.round(p[1]/total*100)+"% · 约"+round1(p[2])+"g"));
+    legend.appendChild(line);});
+  wrap.appendChild(legend);parent.appendChild(wrap);}
+
+function pageRecords(app){
+  const prof=P();const date=S.viewDate;const t=dayTotals(prof,date);
+  dateBar(app);
+  const pie=el("section","card");app.appendChild(pie);
+  pie.appendChild(el("h2","","🥧 营养小结 · "+prof.name));
+  pieChart(pie,t);
+  pie.appendChild(el("p","muted","总摄入约"+Math.round(t.k)+" kcal · 运动消耗约"+Math.round(t.exK)+" kcal · 水分 "+t.water+"ml"));
+  const mealsCard=el("section","card");app.appendChild(mealsCard);
+  mealsCard.appendChild(el("h2","","🍽 饮食记录"));
+  mealList(mealsCard,S.active,date);
+  mealsCard.appendChild(btn("＋ 从食物库添加","big",()=>openFoodLibrary(null)));
+  mealsCard.appendChild(btn("✍️ 手动添加","big",()=>openMealEditor(S.active,date,null)));
+  const otherKey=S.active==="p1"?"p2":"p1";const other=P(otherKey);
+  const otherCard=el("section","card");app.appendChild(otherCard);
+  otherCard.appendChild(el("h2","","👥 "+other.name+" 这一天的饮食（可帮他/她记）"));
+  mealList(otherCard,otherKey,date);
+  otherCard.appendChild(btn("＋ 帮"+other.name+"记一餐","big",()=>openMealEditor(otherKey,date,null)));
+  const wCard=el("section","card");app.appendChild(wCard);
+  wCard.appendChild(el("h2","","⚖️ 体重记录 · "+prof.name));
+  const wDates=Object.keys(prof.weights).sort();
+  if(wDates.length){
+    const last=wDates[wDates.length-1];
+    wCard.appendChild(el("p","","最近体重 "+prof.weights[last]+" kg（"+last+"）"+
+      (prof.info.targetWeight?" · 目标 "+prof.info.targetWeight+" kg":"")));
+    wDates.slice(-7).reverse().forEach(d=>{
+      wCard.appendChild(el("div","muted",d+"："+prof.weights[d]+" kg"));});
+  }else wCard.appendChild(el("p","muted","还没有体重记录"));
+  const wIn=field(wCard,"记录体重 kg（"+date+"）",numInput(prof.weights[date]||""));
+  wCard.appendChild(btn("保存体重","primary big",()=>{
+    if(!num(wIn.value)){toast("先填体重");return;}
+    prof.weights[date]=num(wIn.value);prof.info.weight=num(wIn.value);
+    save();render();toast("已保存");}));
+  const period=el("section","card");app.appendChild(period);
+  period.appendChild(el("h2","","🌸 经期记录 · "+prof.name));
+  switchRow(period,"私密模式（只在本人档案下显示）",prof.periodPrivate,v=>{
+    prof.periodPrivate=v;save();render();});
+  const now=new Date(date+"T12:00:00");
+  const y=now.getFullYear(),mo=now.getMonth();
+  period.appendChild(el("h3","",y+"年"+(mo+1)+"月（点日期标记/取消）"));
+  const cal=el("div","cal");period.appendChild(cal);
+  ["日","一","二","三","四","五","六"].forEach(d=>cal.appendChild(el("div","muted small",d)));
+  const first=new Date(y,mo,1).getDay();
+  for(let i=0;i<first;i++)cal.appendChild(el("div"));
+  const daysInMonth=new Date(y,mo+1,0).getDate();
+  for(let d=1;d<=daysInMonth;d++){
+    const ds=y+"-"+String(mo+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+    const b=btn(String(d),prof.periodDays[ds]?"period":"",()=>{
+      if(prof.periodDays[ds])delete prof.periodDays[ds];
+      else prof.periodDays[ds]=true;
+      save();render();},"标记"+ds);
+    cal.appendChild(b);}
+  const starts=Object.keys(prof.periodDays).sort();
+  if(starts.length){
+    let lastStart=starts[0];
+    starts.forEach((d,i)=>{if(i===0||addDays(starts[i-1],1)!==d)lastStart=d;});
+    period.appendChild(el("p","muted","上次经期开始约 "+lastStart+"，下次预计约 "+addDays(lastStart,28)+"（按28天估算，仅供参考）"));}
+}
+
+let trendMode="week";
+function pageTrends(app){
+  const prof=P();const target=calorieTarget(prof);
+  const card=el("section","card");app.appendChild(card);
+  card.appendChild(el("h2","","📈 每日摄入趋势 · "+prof.name));
+  const row=el("div","row");card.appendChild(row);
+  row.appendChild(btn("最近7天","chip"+(trendMode==="week"?" on":""),()=>{trendMode="week";render();}));
+  row.appendChild(btn("最近30天","chip"+(trendMode==="month"?" on":""),()=>{trendMode="month";render();}));
+  const n=trendMode==="week"?7:30;
+  const dates=[];for(let i=n-1;i>=0;i--)dates.push(addDays(todayStr(),-i));
+  const vals=dates.map(d=>dayTotals(prof,d).k);
+  const max=Math.max(target,...vals,1);
+  const bars=el("div","bars");card.appendChild(bars);
+  const line=el("div","targetline");
+  line.style.bottom=(target/max*150+22)+"px";bars.appendChild(line);
+  dates.forEach((d,i)=>{
+    const bar=el("div","bar");
+    bar.title=d+" 约"+Math.round(vals[i])+" kcal";
+    const col=el("div","col");col.style.height=Math.max(3,vals[i]/max*150)+"px";
+    if(vals[i]>target)col.style.background="var(--bad)";
+    bar.appendChild(col);
+    bar.appendChild(el("div","lab",trendMode==="week"?d.slice(5):(i%5===0?d.slice(5):"")));
+    bars.appendChild(bar);});
+  card.appendChild(el("p","muted small","柱高 = 当日总摄入（约），红色虚线为每日目标 "+target+" kcal"));
+  const logged=vals.filter(v=>v>0);
+  if(logged.length)card.appendChild(el("p","","有记录的 "+logged.length+" 天平均约 "+
+    Math.round(logged.reduce((a,b)=>a+b,0)/logged.length)+" kcal/天"));
+  const check=el("section","card");app.appendChild(check);
+  check.appendChild(el("h2","","🔥 打卡"));
+  check.appendChild(el("p","","连续打卡 "+streak(prof)+" 天 · 累计打卡 "+
+    Object.keys(prof.checkins).length+" 天"));
+  const wCard=el("section","card");app.appendChild(wCard);
+  wCard.appendChild(el("h2","","⚖️ 体重趋势"));
+  const wDates=Object.keys(prof.weights).sort().slice(-14);
+  if(wDates.length<2)wCard.appendChild(el("p","muted","记录至少两次体重后显示趋势"));
+  else{
+    const ws=wDates.map(d=>num(prof.weights[d]));
+    const min=Math.min(...ws),maxW=Math.max(...ws),span=Math.max(1,maxW-min);
+    const bars2=el("div","bars");wCard.appendChild(bars2);
+    wDates.forEach((d,i)=>{
+      const bar=el("div","bar");bar.title=d+" "+ws[i]+"kg";
+      const col=el("div","col");
+      col.style.height=(30+(ws[i]-min)/span*110)+"px";col.style.background="var(--good)";
+      bar.appendChild(col);bar.appendChild(el("div","lab",d.slice(5)));
+      bars2.appendChild(bar);});
+    wCard.appendChild(el("p","muted","最近 "+ws[ws.length-1]+" kg"+
+      (prof.info.targetWeight?" · 目标 "+prof.info.targetWeight+" kg":"")));}}
+
+function pageRoom(app){
+  const card=el("section","card");app.appendChild(card);
+  card.appendChild(el("h2","","👥 双人房间（本地版）"));
+  card.appendChild(el("p","","房间码："+S.roomCode));
+  ["p1","p2"].forEach(k=>{
+    const p=P(k);
+    card.appendChild(el("p","",(k===S.active?"▶ ":"")+p.name+" · ID "+p.id+
+      " · 今日摄入约"+Math.round(dayTotals(p,todayStr()).k)+" kcal"+
+      " · 连续打卡 "+streak(p)+" 天"));});
+  card.appendChild(el("p","muted",
+    "这是本地版：两个人的档案都在这台设备上，可以互相查看、互相增删改对方的饮食（在「记录」页下方）。"+
+    "如果两个人各用一台手机，靠导出/导入文件同步：在「我的 → 数据管理」导出 JSON 发给对方，对方导入即可。"+
+    "经期记录默认私密，只在本人档案下显示。"));
+  const row=el("div","grid2");card.appendChild(row);
+  row.appendChild(btn("切换到 "+P("p1").name,"",()=>{S.active="p1";save();render();}));
+  row.appendChild(btn("切换到 "+P("p2").name,"",()=>{S.active="p2";save();render();}));
+  ["p1","p2"].forEach(k=>{
+    const p=P(k);const c=el("section","card");app.appendChild(c);
+    c.appendChild(el("h2","","成员 · "+p.name));
+    const nameIn=field(c,"名称",textInput(p.name));
+    c.appendChild(el("p","muted","ID："+p.id+"（把 ID 和房间码告诉伙伴，对方在自己手机上填同样的名称即可对应档案）"));
+    c.appendChild(btn("保存名称","primary big",()=>{
+      if(nameIn.value.trim())p.name=nameIn.value.trim();
+      save();render();toast("已保存");}));
+    c.appendChild(el("h3","","今天的饮食"));
+    mealList(c,k,todayStr());
+    c.appendChild(btn("＋ 帮"+p.name+"记一餐","big",()=>openMealEditor(k,todayStr(),null)));});}
+
+function download(filename,content,type){
+  const blob=new Blob([content],{type:type||"application/json"});
+  const a=el("a");a.href=URL.createObjectURL(blob);a.download=filename;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+
+function importLegacy(d){
+  const prof=P("p1");
+  if(d.profile){const i=prof.info;
+    i.gender=d.profile.gender||i.gender;i.age=d.profile.age||"";
+    i.height=d.profile.height||"";i.weight=d.profile.weight||"";
+    i.activity=d.profile.activity||i.activity;i.goal=d.profile.goal||i.goal;
+    i.targetWeight=d.profile.targetWeight||"";}
+  if(d.customTarget)prof.customTarget=num(d.customTarget);
+  if(d.waterGoal)prof.waterGoal=num(d.waterGoal);
+  let mealCount=0;
+  Object.entries(d.days||{}).forEach(([date,day])=>{
+    const target=dayOf(prof,date);
+    (day.meals||[]).forEach(m=>{
+      target.meals.push({id:m.id||uid(),
+        name:String(m.name||m.n||m.food||"食物"),label:String(m.label||""),
+        k:num(m.k!==undefined?m.k:(m.kcal!==undefined?m.kcal:m.cal)),
+        pr:num(m.pr!==undefined?m.pr:m.protein),
+        f:num(m.f!==undefined?m.f:m.fat),
+        c:num(m.c!==undefined?m.c:m.carbs),
+        meal:["b","l","d","s"].includes(m.meal)?m.meal:"l",
+        time:String(m.time||m.t||""),photo:m.photo||m.img||null});
+      mealCount++;});
+    (day.exs||[]).forEach(e=>target.exs.push({id:e.id||uid(),
+      name:String(e.name||e.n||"运动"),mins:num(e.mins||e.minutes),
+      kcal:num(e.kcal!==undefined?e.kcal:e.k)}));
+    if(day.water)target.water=num(day.water);});
+  Object.entries(d.checkins||{}).forEach(([date,v])=>{prof.checkins[date]=v||{t:""};});
+  if(d.period&&d.period.days)Object.keys(d.period.days).forEach(date=>{
+    if(d.period.days[date])prof.periodDays[date]=true;});
+  if(d.weights&&typeof d.weights==="object")
+    Object.entries(d.weights).forEach(([date,w])=>{prof.weights[date]=num(w);});
+  if(d.corrMem)S.corrMem=Object.assign({},S.corrMem,d.corrMem);
+  if(d.foodEdits)Object.entries(d.foodEdits).forEach(([n,v])=>{
+    S.corrMem[n]={k:num(v.k),pr:num(v.pr),f:num(v.f),c:num(v.c),t:v.t||Date.now()};});
+  if(Array.isArray(d.userFoods))S.userFoods=d.userFoods;
+  if(Array.isArray(d.templates))S.templates=d.templates;
+  if(Array.isArray(d.recent))S.recent=d.recent.filter(x=>typeof x==="string");
+  if(d.prefs){S.prefs.mode=d.prefs.mode||"";
+    S.prefs.allergens=Array.isArray(d.prefs.allergens)?d.prefs.allergens.join("、"):(d.prefs.allergens||"");}
+  if(d.remind)S.remind=Object.assign({},S.remind,d.remind);
+  if(d.appear&&d.appear.theme)S.appear.theme=d.appear.theme;
+  /* aiKey 故意不导入 */
+  return mealCount;}
+
+function pageMine(app){
+  const prof=P();
+  const info=el("section","card");app.appendChild(info);
+  info.appendChild(el("h2","","👤 个人资料 · "+prof.name));
+  const i=prof.info;
+  const gender=field(info,"性别",selectInput([["f","女"],["m","男"]],i.gender));
+  const age=field(info,"年龄",numInput(i.age));
+  const height=field(info,"身高 cm",numInput(i.height));
+  const weight=field(info,"体重 kg",numInput(i.weight));
+  const activity=field(info,"活动量",selectInput(
+    [["sedentary","久坐"],["light","轻度活动"],["moderate","中度活动"],["active","高度活动"]],i.activity));
+  const goal=field(info,"目标",selectInput(
+    [["lose","减脂"],["maintain","维持"],["gain","增肌/增重"]],i.goal));
+  const targetW=field(info,"目标体重 kg",numInput(i.targetWeight));
+  const waterGoal=field(info,"每日饮水目标 ml",numInput(prof.waterGoal));
+  info.appendChild(el("p","muted","按公式自动计算的每日热量目标约 "+calorieTarget(prof)+" kcal"));
+  const custom=field(info,"自定义热量目标 kcal（留空用公式）",numInput(prof.customTarget||""));
+  info.appendChild(btn("保存资料","primary big",()=>{
+    i.gender=gender.value;i.age=num(age.value);i.height=num(height.value);
+    i.weight=num(weight.value);i.activity=activity.value;i.goal=goal.value;
+    i.targetWeight=num(targetW.value);prof.waterGoal=num(waterGoal.value)||2000;
+    prof.customTarget=num(custom.value)||null;
+    save();render();toast("已保存，目标约"+calorieTarget(prof)+" kcal");}));
+
+  const prefs=el("section","card");app.appendChild(prefs);
+  prefs.appendChild(el("h2","","🥗 饮食偏好与忌口"));
+  const mode=field(prefs,"饮食模式",textInput(S.prefs.mode,"例如：少油、控糖"));
+  const allergens=field(prefs,"忌口/过敏",textInput(S.prefs.allergens,"例如：花生、海鲜"));
+  prefs.appendChild(btn("保存偏好","primary big",()=>{
+    S.prefs.mode=mode.value;S.prefs.allergens=allergens.value;
+    save();toast("已保存");}));
+
+  const remind=el("section","card");app.appendChild(remind);
+  remind.appendChild(el("h2","","⏰ 提醒设置"));
+  remind.appendChild(el("p","muted","本地版提醒只在页面打开时有效，关掉页面收不到。重要打卡建议另外设手机闹钟。"));
+  switchRow(remind,"喝水提醒",S.remind.water,v=>{S.remind.water=v;save();});
+  switchRow(remind,"三餐记录提醒",S.remind.meals,v=>{S.remind.meals=v;save();});
+  switchRow(remind,"晚间复盘提醒",S.remind.night,v=>{S.remind.night=v;save();});
+
+  const ai=el("section","card");app.appendChild(ai);
+  ai.appendChild(el("h2","","🤖 AI 拍照识别设置（可选）"));
+  ai.appendChild(el("p","muted","填自己的 API Key 才能用拍照识别。Key 只存这台设备浏览器里，导出文件不含 Key；不要把含 Key 的旧导出文件发给别人。"));
+  const aiKey=field(ai,"API Key",textInput(S.ai.key,"sk-...","password"));
+  const aiEndpoint=field(ai,"接口地址（OpenAI 兼容）",textInput(S.ai.endpoint,"https://api.openai.com/v1/chat/completions"));
+  const aiModel=field(ai,"模型名",textInput(S.ai.model,"gpt-4o-mini"));
+  ai.appendChild(btn("保存 AI 设置","primary big",()=>{
+    S.ai.key=aiKey.value.trim();S.ai.endpoint=aiEndpoint.value.trim();
+    S.ai.model=aiModel.value.trim();save();toast("已保存");}));
+
+  const data=el("section","card");app.appendChild(data);
+  data.appendChild(el("h2","","💾 数据管理"));
+  data.appendChild(el("p","muted","数据只存这台设备。换机或给伙伴同步：导出 JSON 发过去，对方在这里导入。CSV 可用 Excel 打开。"));
+  data.appendChild(btn("导出 JSON 备份","primary big",()=>{
+    const copy=JSON.parse(JSON.stringify(S));copy.ai={key:"",endpoint:S.ai.endpoint,model:S.ai.model};
+    download("轻卡日记备份-"+todayStr()+".json",JSON.stringify(copy,null,2));
+    toast("已导出（不含 API Key）");}));
+  data.appendChild(btn("导出 CSV（饮食记录）","big",()=>{
+    const rows=[["成员","日期","餐次","时间","食物","份量","热量kcal","蛋白g","脂肪g","碳水g"]];
+    ["p1","p2"].forEach(k=>{const p=P(k);
+      Object.entries(p.days).sort().forEach(([date,day])=>{
+        (day.meals||[]).forEach(m=>rows.push([p.name,date,MEALS[m.meal]||m.meal,
+          m.time||"",m.name,m.label||"",num(m.k),num(m.pr),num(m.f),num(m.c)]));});});
+    const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
+    download("轻卡日记饮食-"+todayStr()+".csv","﻿"+csv,"text/csv");}));
+  const importBtn=btn("导入 JSON（旧站导出 / 本站备份）","big",()=>{
+    const inp=el("input");inp.type="file";inp.accept=".json,application/json";
+    inp.addEventListener("change",()=>{
+      const file=inp.files&&inp.files[0];if(!file)return;
+      file.text().then(txt=>{
+        let d;try{d=JSON.parse(txt);}catch(e){toast("文件不是有效的 JSON");return;}
+        if(d.profiles&&d.profiles.p1){
+          const keepKey=S.ai.key;S=Object.assign(defaultState(),d);
+          S.ai.key=keepKey;save();applyTheme();render();toast("备份已导入");
+        }else if(d.days||d.profile){
+          const n=importLegacy(d);save();applyTheme();render();
+          toast("旧站数据已导入："+n+" 条餐食（未导入 AI Key）");
+        }else toast("没认出这个文件格式");});
+    });inp.click();});
+  data.appendChild(importBtn);
+
+  const install=el("section","card");app.appendChild(install);
+  install.appendChild(el("h2","","📱 安装到桌面"));
+  install.appendChild(el("p","","iPhone（Safari）：点底部「分享」→「添加到主屏幕」。"));
+  install.appendChild(el("p","","Android（Chrome）：右上角「⋮」→「安装应用 / 添加到主屏幕」。"));
+  install.appendChild(el("p","muted","装好后像普通 App 一样全屏打开，离线也能查看和记录，联网后数据仍在本机。"));
+
+  const appear=el("section","card");app.appendChild(appear);
+  appear.appendChild(el("h2","","🎨 外观"));
+  const themeSel=field(appear,"主题",selectInput(
+    [["auto","跟随系统"],["light","奶油浅色"],["dark","暖棕深色"]],S.appear.theme));
+  themeSel.addEventListener("change",()=>{S.appear.theme=themeSel.value;save();applyTheme();});}
+
+/* ============ 渲染 ============ */
+const TABS=[["today","🍯","今日"],["records","📖","记录"],["trends","📈","趋势"],
+  ["room","👥","房间"],["mine","👤","我的"]];
+function render(){
+  applyTheme();
+  $("#profileSwitch").textContent="👤 "+P().name+"（切换）";
+  const nav=$("#tabs");nav.textContent="";
+  TABS.forEach(([key,ico,label])=>{
+    const b=btn("",""+(tab===key?"on":""),()=>{tab=key;render();window.scrollTo(0,0);},label);
+    b.appendChild(el("span","ico",ico));b.appendChild(el("span","",label));
+    nav.appendChild(b);});
+  const app=$("#app");app.textContent="";
+  ({today:pageToday,records:pageRecords,trends:pageTrends,
+    room:pageRoom,mine:pageMine}[tab])(app);}
+$("#profileSwitch").addEventListener("click",()=>{
+  S.active=S.active==="p1"?"p2":"p1";save();render();
+  toast("现在记录的是 "+P().name);});
+$("#themeBtn").addEventListener("click",()=>{
+  S.appear.theme=S.appear.theme==="dark"?"light":"dark";
+  save();applyTheme();toast(S.appear.theme==="dark"?"暖棕深色":"奶油浅色");});
+if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});}
+render();
+</script>
+</body>
+</html>

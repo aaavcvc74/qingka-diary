@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#fff1d6"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#f2b53c" stroke-width="46"/>
+  <path d="M256 106 A150 150 0 0 1 386 331" fill="none" stroke="#e8890c" stroke-width="46" stroke-linecap="round"/>
+  <text x="256" y="300" font-size="150" text-anchor="middle">🍯</text>
+</svg>
