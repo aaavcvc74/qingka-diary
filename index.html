@@ -218,6 +218,31 @@ html[data-theme="dark"] .btn-danger{background:#4a2622}
   border:1.5px dashed var(--gold);border-radius:14px;padding:12px 14px;margin-bottom:12px}
 .room-code .rc{font-size:22px;font-weight:800;letter-spacing:4px;color:var(--gold-dark)}
 .room-code .rc-hint{font-size:11px;color:var(--muted)}
+
+/* 双人房间（截图结构） */
+.room-status{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 2px 12px;font-size:15px}
+.room-status .rs-val{color:var(--green-dark);font-weight:600;text-align:right}
+.room-status .rs-val.warn{color:var(--orange)}
+.room-dashed{background:var(--gold-bg);border:1.5px dashed var(--gold);border-radius:14px;padding:14px;margin-bottom:14px}
+.room-dashed .rd-title{color:var(--gold-dark);font-weight:800;font-size:15px;margin-bottom:10px}
+.room-dashed .rd-cap{color:var(--muted);font-size:13px;line-height:1.6;margin-top:10px}
+.room-code{margin-bottom:14px}
+.room-code .rc{font-size:26px;letter-spacing:3px}
+.room-code .rc-hint{font-size:12px;margin-top:4px}
+.member-row{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px dashed var(--line);font-size:15px}
+.member-row .mr-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.member-row .mr-state{color:var(--muted);font-size:13px;white-space:nowrap}
+.avatar-btn{padding:0;border-radius:50%;flex-shrink:0;line-height:0}
+.avatar-img{border-radius:50%;object-fit:cover;display:block}
+.invite-row{display:flex;gap:10px;align-items:stretch}
+.invite-row input{flex:1;min-width:0;padding:12px 14px;min-height:52px;border:1.5px solid var(--line);
+  border-radius:14px;outline:none;background:var(--card);color:var(--text)}
+.invite-row input:focus{border-color:var(--gold)}
+.invite-row .btn{width:auto;flex-shrink:0;padding:12px 20px}
+.invite-link{word-break:break-all;background:var(--card);border:1.5px dashed var(--gold);border-radius:12px;
+  padding:10px 12px;font-size:13px;color:var(--gold-dark);margin-top:10px;line-height:1.5}
+.room-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:2px 0 12px;font-size:14px;color:var(--muted)}
+.btn-exit{background:var(--pink-bg);color:var(--pink-dark);border:1.5px solid var(--pink)}
 .rem-row{display:flex;justify-content:space-between;align-items:center;padding:10px 2px;
   border-bottom:1px dashed var(--line);font-size:14px;gap:10px;min-height:52px}
 .rem-row:last-child{border-bottom:none}
@@ -366,6 +391,9 @@ const FOODS=[
 
 /* ============ 状态（与上一版本地版相同 key/schema，数据不丢） ============ */
 const LS_KEY="qingka_local_v1";
+/* 云同步后端地址：部署 Cloudflare Worker 后把 workers.dev 地址填在这里（末尾不带 /）。
+   留空 = 纯本地版，房间功能显示「后端未配置」。 */
+const SYNC_API="https://qingka-sync.aaavcvc74.workers.dev";
 function blankProfile(name){return{id:shortId(),name:name,
   info:{gender:"f",age:"",height:"",weight:"",activity:"light",goal:"lose",targetWeight:""},
   customTarget:null,waterGoal:2000,periodPrivate:true,periodDays:{},
@@ -384,7 +412,7 @@ let tab="today";
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S));}
   catch(e){toast("本地存储已满，请导出备份后删除一些照片");}
   const used=(localStorage.getItem(LS_KEY)||"").length;
-  if(used>4*1024*1024)toast("存储接近上限（约"+round1(used/1048576)+"MB），建议导出备份");}
+  if(used>4*1024*1024)toast("存储接近上限（约"+round1(used/1048576)+"MB），建议导出备份");scheduleSync();}
 function P(key){return S.profiles[key||S.active];}
 function dayOf(prof,date){if(!prof.days[date])prof.days[date]={meals:[],exs:[],water:0};
   const d=prof.days[date];d.meals=d.meals||[];d.exs=d.exs||[];d.water=d.water||0;return d;}
@@ -406,6 +434,221 @@ function macroTargets(prof){const t=calorieTarget(prof);
 function streak(prof){let n=0,d=todayStr();
   if(!prof.checkins[d])d=addDays(d,-1);
   while(prof.checkins[d]){n++;d=addDays(d,-1);}return n;}
+
+
+/* ============ 云同步（本地优先，房间码加入，不覆盖对方已记录） ============
+   数据先存本机；上线时同步。经期与照片永不同步，只存本机。 */
+if(!S.sync)S.sync={code:"",memberId:"",myName:"",members:[],meta:{},status:"local",lastSync:0};
+if(!S.sync.meta)S.sync.meta={};
+function myUserId(){
+  if(!/^[A-Za-z0-9]{6}$/.test(S.sync.userId||"")){
+    S.sync.userId=/^[A-Za-z0-9]{6}$/.test(P("p1").id||"")?P("p1").id.toUpperCase():shortId();
+    saveLocal();}
+  return S.sync.userId;}
+function fmtHM(ts){const d=new Date(ts||Date.now());
+  return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+async function copyText(text,okMsg){
+  try{await navigator.clipboard.writeText(text);toast(okMsg);}
+  catch(e){toast("复制失败，请长按手动复制");}}
+let syncTimer=null,syncing=false;
+function syncOwnerOf(profKey){
+  if(profKey==="p1")return S.sync.memberId||"me";
+  const other=S.sync.members.find(m=>m.memberId!==S.sync.memberId);
+  return other?other.memberId:"partner";}
+function hashStr(str){let h=0;for(let i=0;i<str.length;i++){h=(h*31+str.charCodeAt(i))|0;}return String(h);}
+function collectRecords(){
+  const out={};
+  ["p1","p2"].forEach(pk=>{
+    const prof=P(pk),owner=syncOwnerOf(pk);
+    Object.entries(prof.days||{}).forEach(([date,day])=>{
+      (day.meals||[]).forEach(m=>{
+        if(!m.id)m.id=uid();
+        const payload={name:m.name||"",label:m.label||"",k:num(m.k),pr:num(m.pr),f:num(m.f),c:num(m.c),meal:m.meal||"l",time:m.time||""};
+        out["meal:"+m.id]={id:"meal:"+m.id,type:"meal",ownerId:owner,date,payload};});
+      (day.exs||[]).forEach(e=>{
+        if(!e.id)e.id=uid();
+        out["ex:"+e.id]={id:"ex:"+e.id,type:"ex",ownerId:owner,date,
+          payload:{name:e.name||"",kcal:num(e.kcal),mins:num(e.mins)}};});
+      if(day.water)out["water:"+owner+":"+date]={id:"water:"+owner+":"+date,type:"water",
+        ownerId:owner,date,payload:{water:num(day.water)}};});
+    Object.entries(prof.checkins||{}).forEach(([date,v])=>{
+      out["chk:"+owner+":"+date]={id:"chk:"+owner+":"+date,type:"checkin",ownerId:owner,date,
+        payload:{t:(v&&v.t)||""}};});
+    Object.entries(prof.weights||{}).forEach(([date,w])=>{
+      out["wt:"+owner+":"+date]={id:"wt:"+owner+":"+date,type:"weight",ownerId:owner,date,
+        payload:{kg:num(w)}};});
+    // 头像小图随房间同步（≤60KB base64），饮食照片与经期不同步
+    if(prof.avatar&&prof.avatar.length<=60*1024)
+      out["avatar:"+owner]={id:"avatar:"+owner,type:"avatar",ownerId:owner,date:"",
+        payload:{avatar:prof.avatar}};});
+  return out;}
+function refreshDirty(){
+  const cur=collectRecords(),now=Date.now();
+  Object.values(cur).forEach(rec=>{
+    const h=hashStr(JSON.stringify(rec.payload)+rec.ownerId);
+    const meta=S.sync.meta[rec.id];
+    if(!meta){S.sync.meta[rec.id]={hash:h,updatedAt:now,baseUpdatedAt:0,dirty:true};}
+    else if(meta.hash!==h){meta.hash=h;meta.updatedAt=now;meta.dirty=true;}});
+  // 本地已删除、之前同步过的 -> 墓碑
+  Object.keys(S.sync.meta).forEach(id=>{
+    if(!cur[id]&&!S.sync.meta[id].deleted){
+      const meta=S.sync.meta[id];
+      if(meta.baseUpdatedAt>0){meta.deleted=true;meta.dirty=true;meta.updatedAt=now;}
+      else delete S.sync.meta[id];}});
+  return cur;}
+function applyCloudRecord(rec){
+  const pk=rec.ownerId===S.sync.memberId?"p1":"p2";
+  const prof=P(pk),date=rec.date;
+  if(rec.type==="meal"){
+    const day=dayOf(prof,date),mid=rec.id.slice(5);
+    const idx=day.meals.findIndex(m=>m.id===mid);
+    if(rec.deleted){if(idx>=0)day.meals.splice(idx,1);return;}
+    const old=idx>=0?day.meals[idx]:{};
+    const meal=Object.assign({},old,rec.payload,{id:mid,photo:old.photo||null});
+    if(idx>=0)day.meals[idx]=meal;else day.meals.push(meal);}
+  else if(rec.type==="ex"){
+    const day=dayOf(prof,date),eid=rec.id.slice(3);
+    const idx=day.exs.findIndex(e=>e.id===eid);
+    if(rec.deleted){if(idx>=0)day.exs.splice(idx,1);return;}
+    const ex=Object.assign({},rec.payload,{id:eid});
+    if(idx>=0)day.exs[idx]=ex;else day.exs.push(ex);}
+  else if(rec.type==="water"){if(!rec.deleted)dayOf(prof,date).water=num(rec.payload.water);}
+  else if(rec.type==="checkin"){
+    if(rec.deleted)delete prof.checkins[date];else prof.checkins[date]={t:rec.payload.t||""};}
+  else if(rec.type==="weight"){
+    if(rec.deleted)delete prof.weights[date];else prof.weights[date]=num(rec.payload.kg);}
+  else if(rec.type==="avatar"){
+    if(rec.deleted)delete prof.avatar;
+    else if(rec.payload&&typeof rec.payload.avatar==="string"&&
+      rec.payload.avatar.startsWith("data:image/")&&rec.payload.avatar.length<=60*1024)
+      prof.avatar=rec.payload.avatar;}}
+async function syncNow(manual){
+  if(!SYNC_API||!S.sync.code||!S.sync.memberId||syncing)return;
+  if(!navigator.onLine){S.sync.status="offline";saveLocal();if(tab==="me")render();return;}
+  syncing=true;S.sync.status="syncing";if(tab==="me")render();
+  try{
+    const cur=refreshDirty();
+    const outgoing=[];
+    Object.entries(S.sync.meta).forEach(([id,meta])=>{
+      if(!meta.dirty)return;
+      const rec=cur[id];
+      if(meta.deleted)outgoing.push({id,ownerId:id.split(":")[1]&&cur[id]?cur[id].ownerId:(meta.ownerId||S.sync.memberId),
+        type:id.split(":")[0],date:meta.date||"",payload:{},deleted:true,
+        updatedAt:meta.updatedAt,baseUpdatedAt:meta.baseUpdatedAt,editorId:S.sync.memberId});
+      else if(rec)outgoing.push(Object.assign({},rec,{updatedAt:meta.updatedAt,
+        baseUpdatedAt:meta.baseUpdatedAt,editorId:S.sync.memberId}));});
+    const resp=await fetch(SYNC_API+"/api/room/"+S.sync.code+"/sync",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({memberId:S.sync.memberId,records:outgoing})});
+    const data=await resp.json();
+    if(!resp.ok)throw new Error(data.error||"同步失败");
+    S.sync.members=data.members||S.sync.members;
+    const other=S.sync.members.find(m=>m.memberId!==S.sync.memberId);
+    if(other)P("p2").name=other.name;
+    // 云端为准合并回本地（冲突时保留云端=对方已记录版本）
+    Object.values(data.records||{}).forEach(rec=>{
+      applyCloudRecord(rec);
+      S.sync.meta[rec.id]={hash:hashStr(JSON.stringify(rec.payload||{})+rec.ownerId),
+        updatedAt:rec.updatedAt,baseUpdatedAt:rec.updatedAt,dirty:false,
+        deleted:!!rec.deleted,ownerId:rec.ownerId,date:rec.date};});
+    S.sync.status="synced";S.sync.lastSync=Date.now();
+    if(manual)toast(data.conflicts&&data.conflicts.length?
+      "已同步，"+data.conflicts.length+" 条以对方已记录版本为准":"已同步");
+  }catch(e){S.sync.status="offline";if(manual)toast("同步失败，数据已存本机，上线后自动重试");}
+  syncing=false;saveLocal();render();}
+function scheduleSync(){if(!SYNC_API||!S.sync.code)return;
+  clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),1500);}
+function saveLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}}
+window.addEventListener("online",()=>syncNow(false));
+async function joinRoom(code,name){
+  const resp=await fetch(SYNC_API+"/api/room/join",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({code,name})});
+  const data=await resp.json();
+  if(!resp.ok)throw new Error(data.error||"加入失败");
+  S.sync.code=code.toUpperCase();S.sync.memberId=data.member.memberId;
+  S.sync.myName=name;S.sync.members=data.members;
+  P("p1").name=name;
+  const other=data.members.find(m=>m.memberId!==data.member.memberId);
+  if(other)P("p2").name=other.name;
+  save();await syncNow(false);}
+async function registerUser(){
+  if(!SYNC_API)return;
+  try{await fetch(SYNC_API+"/api/user/register",{method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({userId:myUserId(),name:P("p1").name})});}catch(e){}}
+async function checkPullInvite(){
+  if(!SYNC_API||S.sync.code)return false;
+  try{
+    const resp=await fetch(SYNC_API+"/api/user/"+myUserId()+"/invite");
+    const data=await resp.json();
+    if(resp.ok&&data.inviteRoom){
+      const name=(S.sync.myName||(P("p1").name!=="我"?P("p1").name:"")||data.name||"我");
+      await joinRoom(data.inviteRoom,name);
+      await fetch(SYNC_API+"/api/user/"+myUserId()+"/invite/clear",{method:"POST"});
+      toast("已被拉进房间 "+data.inviteRoom);render();return true;}
+  }catch(e){}
+  return false;}
+async function initRoomSync(){
+  myUserId();
+  const params=new URLSearchParams(location.search);
+  const roomParam=(params.get("room")||"").toUpperCase();
+  const nameParam=(params.get("name")||"").trim();
+  if(roomParam&&nameParam){
+    history.replaceState(null,"",location.pathname);
+    if(SYNC_API&&S.sync.code!==roomParam){
+      try{await registerUser();await joinRoom(roomParam,nameParam);
+        toast("已加入房间 "+roomParam);render();return;}
+      catch(e){toast(e.message);}}}
+  if(SYNC_API){await registerUser();
+    if(!S.sync.code&&await checkPullInvite())return;}
+  syncNow(false);}
+
+
+/* ============ 头像（可更换，压缩 128x128 后随房间同步） ============ */
+function avatarNode(profKey,size,editable){
+  const prof=P(profKey),px=size||44;
+  let node;
+  if(prof.avatar){
+    node=el("img","avatar-img");node.src=prof.avatar;node.alt=prof.name+"的头像";
+    node.style.cssText="width:"+px+"px;height:"+px+"px";
+  }else{
+    node=el("span","avatar",(prof.name||"?").slice(0,1));
+    node.style.cssText="width:"+px+"px;height:"+px+"px;font-size:"+Math.round(px*0.42)+
+      "px;background:"+(profKey==="p1"?"var(--gold)":"var(--pink)");
+  }
+  if(!editable)return node;
+  const b=btn("","avatar-btn",()=>openAvatarSheet(profKey),"更换头像");
+  b.appendChild(node);return b;}
+function pickAvatar(useCamera,profKey){
+  const inp=el("input");inp.type="file";inp.accept="image/*";
+  if(useCamera)inp.setAttribute("capture","environment");
+  inp.addEventListener("change",()=>{
+    const file=inp.files&&inp.files[0];if(!file)return;
+    const img=new Image();const url=URL.createObjectURL(file);
+    img.onload=()=>{
+      URL.revokeObjectURL(url);
+      const side=Math.min(img.width,img.height);
+      const sx=(img.width-side)/2,sy=(img.height-side)/2;
+      let data="";
+      for(const [px,q] of [[128,0.82],[128,0.65],[96,0.6],[80,0.55]]){
+        const cv=document.createElement("canvas");cv.width=px;cv.height=px;
+        cv.getContext("2d").drawImage(img,sx,sy,side,side,0,0,px,px);
+        data=cv.toDataURL("image/jpeg",q);
+        if(data.length<=60*1024)break;}
+      P(profKey).avatar=data;save();closeSheet();render();
+      toast(data.length<=60*1024?"头像已更新，将随房间同步":
+        "头像已更新，但体积超限，只存本机不同步");};
+    img.onerror=()=>toast("图片读取失败");
+    img.src=url;});
+  inp.click();}
+function openAvatarSheet(profKey){
+  const sheet=openSheet("更换头像 · "+P(profKey).name);
+  const pb=el("div","photo-btns");sheet.appendChild(pb);
+  pb.appendChild(btn("📷 拍照","btn btn-pink btn-sm",()=>pickAvatar(true,profKey)));
+  pb.appendChild(btn("🖼 从相册选图","btn btn-pink btn-sm",()=>pickAvatar(false,profKey)));
+  sheet.appendChild(el("div","muted","图片会裁剪压缩为小图保存，并随房间同步给对方。"));
+  if(P(profKey).avatar)sheet.appendChild(btn("移除头像","btn btn-danger btn-line",()=>{
+    delete P(profKey).avatar;save();closeSheet();render();toast("头像已移除");}));}
 
 /* ============ 外观 ============ */
 function applyTheme(){const t=S.appear.theme;
@@ -663,9 +906,7 @@ function memberBar(parent){
     const p=P(k);
     const chip=btn("","mchip"+(k===S.active?" active":""),()=>{
       S.active=k;save();render();toast("现在记录的是 "+p.name);},"切换到"+p.name);
-    const av=el("span","avatar",p.name.slice(0,1));
-    av.style.background=k==="p1"?"var(--gold)":"var(--pink)";
-    chip.appendChild(av);
+    chip.appendChild(avatarNode(k,30,false));
     chip.appendChild(el("span","",p.name));
     chip.appendChild(el("span","mst","今日约"+Math.round(dayTotals(p,todayStr()).k)+" 千卡"));
     bar.appendChild(chip);});
@@ -1275,10 +1516,9 @@ function pageMe(page){
 
   const profile=card(page,"个人资料","编辑",openProfile);
   const avatarRow=el("div");avatarRow.style.cssText="display:flex;align-items:center;gap:10px;margin-bottom:12px";
-  const av=el("span","avatar",prof.name.slice(0,1));
-  av.style.cssText="width:44px;height:44px;font-size:18px;background:"+(S.active==="p1"?"var(--gold)":"var(--pink)");
-  avatarRow.appendChild(av);
-  avatarRow.appendChild(el("div","",prof.name+" · ID "+prof.id));
+  avatarRow.appendChild(avatarNode(S.active,44,S.active==="p1"));
+  avatarRow.appendChild(el("div","",prof.name+" · ID "+(S.active==="p1"?myUserId():prof.id)+
+    (S.active==="p1"?"（点头像可更换）":"")));
   profile.appendChild(avatarRow);
   [["性别",i.gender==="m"?"男":"女"],["年龄",i.age?i.age+" 岁":"未填"],
    ["身高",i.height?i.height+" cm":"未填"],["体重",i.weight?i.weight+" kg":"未填"],
@@ -1297,16 +1537,113 @@ function pageMe(page){
   custom.appendChild(el("div","muted",prof.customTarget?
     "当前自定义目标 "+prof.customTarget+" 千卡":"当前使用公式目标约 "+calorieTarget(prof)+" 千卡"));
 
-  const room=card(page,"双人房间","刷新",()=>{render();toast("已刷新");});
-  const codeBox=el("div","room-code");
-  const codeInner=el("div");
-  codeInner.appendChild(el("div","rc",S.roomCode));
-  codeInner.appendChild(el("div","rc-hint","房间码（本地版）"));
-  codeBox.appendChild(codeInner);
-  codeBox.appendChild(btn("复制","btn-mini",()=>{
-    if(navigator.clipboard)navigator.clipboard.writeText(S.roomCode);
-    toast("房间码已复制");}));
-  room.appendChild(codeBox);
+  const room=card(page,"双人房间","刷新",async()=>{
+    if(!SYNC_API){toast("后端未配置");return;}
+    await registerUser();
+    if(S.sync.code)await syncNow(true);
+    else if(!await checkPullInvite())toast("暂无邀请，可创建或加入房间");
+    render();});
+  const statusRow=el("div","room-status");
+  statusRow.appendChild(el("span","","房间状态"));
+  const statusVal=el("span","rs-val");
+  if(!SYNC_API)statusVal.textContent="后端未配置";
+  else if(!S.sync.code)statusVal.textContent="未加入房间";
+  else if(S.sync.status==="syncing")statusVal.textContent="同步中…";
+  else if(S.sync.status==="offline"||!navigator.onLine){
+    statusVal.textContent="离线待同步";statusVal.classList.add("warn");}
+  else statusVal.textContent="云端正常 · "+fmtHM(S.sync.lastSync||Date.now());
+  statusRow.appendChild(statusVal);room.appendChild(statusRow);
+  function codeBox(value,caption,copyMsg){
+    const box=el("div","room-code");
+    const inner=el("div");
+    inner.appendChild(el("div","rc",value));
+    inner.appendChild(el("div","rc-hint",caption));
+    box.appendChild(inner);
+    box.appendChild(btn("复制","btn-mini",()=>copyText(value,copyMsg)));
+    room.appendChild(box);}
+  if(S.sync.code)
+    codeBox(S.sync.code,"房间码，点右边按钮复制发给 TA","房间码已复制");
+  codeBox(myUserId(),"我的用户 ID，发给 TA 就能把 TA 直接拉进来","用户 ID 已复制");
+  if(!SYNC_API){
+    room.appendChild(el("div","muted",
+      "云同步后端未配置：当前为纯本地版，数据只存这台设备。配置后端后可创建/加入房间双人同步。同步不含饮食照片和经期，头像小图会同步。"));
+  }else if(!S.sync.code){
+    room.appendChild(el("div","muted",
+      "创建房间后把房间码发给对方，或把你的用户 ID 发给对方拉你进房。数据先存本机，上线自动同步；对方已记录的不会被覆盖。同步不含饮食照片和经期，头像小图会同步。"));
+    const nameIn=field(room,"你的名字",
+      textInput(P("p1").name==="我"?"":P("p1").name,"例如：喵喵大王"));
+    const codeIn=field(room,"房间码（加入时填）",textInput("","6 位字母或数字"));
+    codeIn.style.textTransform="uppercase";
+    const joinBtns=el("div","data-btns");room.appendChild(joinBtns);
+    joinBtns.appendChild(btn("创建房间","btn btn-primary btn-sm",async()=>{
+      const name=nameIn.value.trim();if(!name){toast("先填你的名字");return;}
+      try{await joinRoom(shortId(),name);toast("房间已创建，把房间码发给 TA");render();}
+      catch(e){toast(e.message);}}));
+    joinBtns.appendChild(btn("加入房间","btn btn-ghost btn-sm",async()=>{
+      const name=nameIn.value.trim(),code=codeIn.value.trim().toUpperCase();
+      if(!name||!code){toast("填名字和房间码");return;}
+      try{await joinRoom(code,name);toast("已加入房间");render();}
+      catch(e){toast(e.message);}}));
+  }else{
+    const me=S.sync.members.find(m=>m.memberId===S.sync.memberId);
+    const other=S.sync.members.find(m=>m.memberId!==S.sync.memberId);
+    function memberRow(profKey,name,state,editable){
+      const row=el("div","member-row");
+      row.appendChild(avatarNode(profKey,40,editable));
+      row.appendChild(el("span","mr-name",name));
+      row.appendChild(el("span","mr-state",state));
+      room.appendChild(row);}
+    memberRow("p1",(me?me.name:P("p1").name)+"（我）",
+      S.sync.status==="synced"?"已同步":S.sync.status==="syncing"?"同步中":"稍早同步",true);
+    if(other)memberRow("p2",other.name,"已同步",false);
+    else memberRow("p2",P("p2").name,"等待加入",false);
+    const pullBox=el("div","room-dashed");room.appendChild(pullBox);
+    pullBox.appendChild(el("div","rd-title","按用户 ID 直接拉人（不需要 TA 同意）"));
+    const pullRow=el("div","invite-row");pullBox.appendChild(pullRow);
+    const pullIn=textInput("","输入 TA 的 6 位用户 ID");
+    pullIn.style.textTransform="uppercase";pullIn.maxLength=6;
+    pullIn.setAttribute("aria-label","输入 TA 的 6 位用户 ID");
+    pullRow.appendChild(pullIn);
+    pullRow.appendChild(btn("拉进房间","btn btn-primary btn-sm",async()=>{
+      const uidIn=pullIn.value.trim().toUpperCase();
+      if(!/^[A-Z0-9]{6}$/.test(uidIn)){toast("用户 ID 是 6 位字母或数字");return;}
+      try{
+        const resp=await fetch(SYNC_API+"/api/room/"+S.sync.code+"/pull",
+          {method:"POST",headers:{"Content-Type":"application/json"},
+           body:JSON.stringify({memberId:S.sync.memberId,userId:uidIn})});
+        const data=await resp.json();
+        if(!resp.ok)throw new Error(data.error||"拉人失败");
+        toast("已拉 TA 进房间，TA 打开 App 自动加入");pullIn.value="";
+      }catch(e){toast(e.message);}}));
+    pullBox.appendChild(el("div","rd-cap",
+      "填 TA 的用户 ID（让 TA 在「我的」页面复制给你），拉进来后 TA 一打开 App 就自动进房间，不用输房间码。"));
+    const invBox=el("div","room-dashed");room.appendChild(invBox);
+    invBox.appendChild(el("div","rd-title","或者按昵称邀请"));
+    const invRow=el("div","invite-row");invBox.appendChild(invRow);
+    const invIn=textInput("","输入 TA 的昵称");
+    invIn.setAttribute("aria-label","输入 TA 的昵称");
+    invRow.appendChild(invIn);
+    invRow.appendChild(btn("邀请","btn btn-primary btn-sm",()=>{
+      const nick=invIn.value.trim();
+      if(!nick){toast("先填 TA 的昵称");return;}
+      const link="https://aaavcvc74.github.io/qingka-diary/?room="+
+        encodeURIComponent(S.sync.code)+"&name="+encodeURIComponent(nick);
+      S.sync.lastInvite=link;saveLocal();copyText(link,"邀请链接已复制，发给 TA 即可");
+      render();}));
+    invBox.appendChild(el("div","rd-cap",
+      "填 TA 的昵称后点邀请，会生成一条专属链接；TA 用手机点开就直接进这个房间，名字已填好，不用输房间码。"));
+    if(S.sync.lastInvite)invBox.appendChild(el("div","invite-link",S.sync.lastInvite));
+    const foot=el("div","room-foot");
+    foot.appendChild(el("span","",S.sync.lastSync?
+      "上次同步 "+fmtHM(S.sync.lastSync):"尚未同步"));
+    foot.appendChild(btn("立即同步","btn-mini",()=>syncNow(true)));
+    room.appendChild(foot);
+    room.appendChild(btn("退出房间","btn btn-exit",()=>{
+      const keepUserId=myUserId();
+      S.sync={code:"",memberId:"",myName:"",members:[],meta:{},status:"local",
+        lastSync:0,userId:keepUserId};
+      save();render();toast("已退出房间，本机数据保留");}));
+  }
   ["p1","p2"].forEach(k=>{
     const p=P(k);
     const row=el("div","profile-row");
@@ -1314,13 +1651,10 @@ function pageMe(page){
     row.appendChild(el("span","p-val","今日约"+Math.round(dayTotals(p,todayStr()).k)+
       " 千卡 · 连续打卡 "+streak(p)+" 天"));
     room.appendChild(row);});
-  room.appendChild(el("div","muted",
-    "本地版没有服务器：两个人的档案都在这台设备上，可以互相查看、互相增删改对方的饮食。"+
-    "两个人各用一台手机时，靠下方「数据管理」导出 JSON 互发导入同步。经期记录默认私密，只在本人档案下显示。"));
-  const roomBtns=el("div","data-btns");roomBtns.style.marginTop="12px";room.appendChild(roomBtns);
-  roomBtns.appendChild(btn("切换到 "+P("p1").name,"btn btn-ghost btn-sm",
+  const switchBtns=el("div","data-btns");switchBtns.style.marginTop="12px";room.appendChild(switchBtns);
+  switchBtns.appendChild(btn("切换到 "+P("p1").name,"btn btn-ghost btn-sm",
     ()=>{S.active="p1";save();render();}));
-  roomBtns.appendChild(btn("切换到 "+P("p2").name,"btn btn-ghost btn-sm",
+  switchBtns.appendChild(btn("切换到 "+P("p2").name,"btn btn-ghost btn-sm",
     ()=>{S.active="p2";save();render();}));
 
   const ai=card(page,"AI 拍照识别");
@@ -1466,6 +1800,7 @@ function render(){
 if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});}
 render();
+initRoomSync();
 </script>
 </body>
 </html>
