@@ -426,10 +426,14 @@ function aiErrorHint(status){
   if(status>=500)return "服务商服务器暂时出错，稍后再试";
   return "请对照服务商返回信息检查设置";}
 function aiChat(cfg,messages,maxTokens){
-  return fetch(cfg.endpoint,{method:"POST",
+  const viaWorker=!!SYNC_API;
+  const url=viaWorker?SYNC_API+"/api/ai/chat":cfg.endpoint;
+  const payload={model:cfg.model,messages:messages,
+    max_tokens:maxTokens||1000,temperature:0.2};
+  if(viaWorker)payload.endpoint=cfg.endpoint;
+  return fetch(url,{method:"POST",
     headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
-    body:JSON.stringify({model:cfg.model,messages:messages,
-      max_tokens:maxTokens||1000,temperature:0.2})})
+    body:JSON.stringify(payload)})
   .then(r=>r.text().then(txt=>{
     let j=null;try{j=JSON.parse(txt);}catch(e){}
     if(!r.ok){
@@ -1723,7 +1727,7 @@ function pageMe(page){
   ai.appendChild(el("div","muted",
     "先选服务商，再填对应的 API Key。智谱 glm-4v-flash 是免费视觉模型，可先用它试；"+
     "Gemini 请用 Google AI Studio 申请的 Key；OpenAI 需账户有额度。"+
-    "Key 只存这台设备浏览器里，导出文件不含 Key；不要把含 Key 的旧导出文件发给别人。"));
+    "请求经你自己的 Cloudflare Worker 转发，Key 只存本机、不存服务器，导出文件不含 Key；不要把含 Key 的旧导出文件发给别人。"));
   const aiCfg0=aiConfig();
   let aiProvider=aiCfg0.provider;
   ai.appendChild(el("div","muted","服务商"));
