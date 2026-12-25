@@ -394,6 +394,55 @@ const LS_KEY="qingka_local_v1";
 /* 云同步后端地址：部署 Cloudflare Worker 后把 workers.dev 地址填在这里（末尾不带 /）。
    留空 = 纯本地版，房间功能显示「后端未配置」。 */
 const SYNC_API="https://qingka-sync.aaavcvc74.workers.dev";
+/* AI 服务商预设（均为 OpenAI 兼容 chat/completions 接口） */
+const AI_PRESETS={
+  zhipu:{label:"智谱 GLM（免费视觉）",
+    endpoint:"https://open.bigmodel.cn/api/paas/v4/chat/completions",model:"glm-4v-flash"},
+  gemini:{label:"Google Gemini",
+    endpoint:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    model:"gemini-3.5-flash-lite"},
+  openai:{label:"OpenAI",
+    endpoint:"https://api.openai.com/v1/chat/completions",model:"gpt-4o-mini"},
+  custom:{label:"自定义",endpoint:"",model:""}};
+function aiProviderOf(ai){
+  ai=ai||{};
+  if(ai.provider&&AI_PRESETS[ai.provider])return ai.provider;
+  const ep=String(ai.endpoint||"");
+  if(ep.includes("bigmodel.cn"))return "zhipu";
+  if(ep.includes("generativelanguage.googleapis.com"))return "gemini";
+  if(ep.includes("api.openai.com"))return "openai";
+  return ep?"custom":"zhipu";}
+function aiConfig(){
+  const ai=(typeof S!=="undefined"&&S.ai)||{};
+  const provider=aiProviderOf(ai),preset=AI_PRESETS[provider];
+  return{provider:provider,key:String(ai.key||"").trim(),
+    endpoint:String(ai.endpoint||"").trim()||preset.endpoint,
+    model:String(ai.model||"").trim()||preset.model};}
+function aiErrorHint(status){
+  if(status===400)return "请求被服务商拒绝，常见是模型名不支持图片或参数不对";
+  if(status===401||status===403)return "Key 不对或没有权限，检查 Key 是否填错、是否已开通对应服务";
+  if(status===404)return "接口地址或模型名不对，检查服务商预设和模型名";
+  if(status===429)return "额度不足或请求太频繁（限流），稍后再试或检查账户额度";
+  if(status>=500)return "服务商服务器暂时出错，稍后再试";
+  return "请对照服务商返回信息检查设置";}
+function aiChat(cfg,messages,maxTokens){
+  return fetch(cfg.endpoint,{method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+    body:JSON.stringify({model:cfg.model,messages:messages,
+      max_tokens:maxTokens||1000,temperature:0.2})})
+  .then(r=>r.text().then(txt=>{
+    let j=null;try{j=JSON.parse(txt);}catch(e){}
+    if(!r.ok){
+      const msg=(j&&j.error&&(j.error.message||j.error))||(j&&j.message)||
+        (txt?txt.slice(0,200):"服务商没有返回具体信息");
+      throw new Error("HTTP "+r.status+"："+msg+"（"+aiErrorHint(r.status)+"）");}
+    if(!j)throw new Error("服务商返回的不是 JSON，接口地址可能不对");
+    return j;}))
+  .catch(e=>{
+    if(e&&/^HTTP \d+/.test(e.message))throw e;
+    if(e&&e.message&&e.message.includes("不是 JSON"))throw e;
+    throw new Error("网络请求失败：可能是断网、接口地址不对，"+
+      "或服务商不允许网页直接跨域调用（CORS）。请检查网络和接口地址后重试");});}
 function blankProfile(name){return{id:shortId(),name:name,
   info:{gender:"f",age:"",height:"",weight:"",activity:"light",goal:"lose",targetWeight:""},
   customTarget:null,waterGoal:2000,periodPrivate:true,periodDays:{},
@@ -403,11 +452,13 @@ function defaultState(){return{v:1,roomCode:shortId(),active:"p1",viewDate:today
   corrMem:{},userFoods:[],templates:[],recent:[],favs:[],
   prefs:{mode:"",allergens:""},
   remind:{water:false,waterEvery:2,meals:false,bTime:"08:00",lTime:"12:00",dTime:"18:30",night:false,nightTime:"22:00"},
-  appear:{theme:"auto"},ai:{key:"",endpoint:"",model:""}};}
+  appear:{theme:"auto"},ai:{provider:"zhipu",key:"",
+    endpoint:AI_PRESETS.zhipu.endpoint,model:AI_PRESETS.zhipu.model}};}
 let S;
 try{S=JSON.parse(localStorage.getItem(LS_KEY))||defaultState();}
 catch(e){S=defaultState();}
 if(!S.profiles||!S.profiles.p1)S=defaultState();
+if(!S.ai)S.ai=defaultState().ai;
 let tab="today";
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S));}
   catch(e){toast("本地存储已满，请导出备份后删除一些照片");}
@@ -841,15 +892,21 @@ function openAI(photo,albumFirst){
   const result=el("div");sheet.appendChild(result);
   const run=dataUrl=>{
     result.textContent="";result.appendChild(el("p","","识别中…"));
-    const endpoint=S.ai.endpoint||"https://api.openai.com/v1/chat/completions";
-    fetch(endpoint,{method:"POST",
-      headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.ai.key},
-      body:JSON.stringify({model:S.ai.model||"gpt-4o-mini",messages:[{role:"user",content:[
-        {type:"text",text:"识别图中食物，只返回JSON数组，每项含 name,label,k,pr,f,c（热量kcal、蛋白/脂肪/碳水克，均为估算约值）。不要其他文字。"},
-        {type:"image_url",image_url:{url:dataUrl}}]}]})})
-    .then(r=>r.json()).then(j=>{
-      const txt=(j.choices&&j.choices[0]&&j.choices[0].message.content)||"";
-      const m=txt.match(/\[[\s\S]*\]/);if(!m)throw new Error("parse");
+    const cfg=aiConfig();
+    if(!cfg.endpoint||!cfg.model){
+      result.textContent="";
+      result.appendChild(el("div","info-line",
+        "接口地址或模型名是空的：到「我的 → AI 拍照识别」选一个服务商预设，或补全自定义接口后再试。"));
+      return;}
+    aiChat(cfg,[{role:"user",content:[
+      {type:"text",text:"识别图中食物，只返回JSON数组，每项含 name,label,k,pr,f,c（热量kcal、蛋白/脂肪/碳水克，均为估算约值）。不要其他文字。"},
+      {type:"image_url",image_url:{url:dataUrl}}]}],1000)
+    .then(j=>{
+      const txt=(j.choices&&j.choices[0]&&j.choices[0].message&&
+        j.choices[0].message.content)||"";
+      const m=String(txt).match(/\[[\s\S]*\]/);
+      if(!m)throw new Error("AI 有响应，但没返回可解析的食物列表"+
+        (txt?"（返回："+String(txt).slice(0,120)+"）":"")+"，可换一张更清晰的照片重试");
       const items=JSON.parse(m[0]);
       result.textContent="";result.appendChild(el("h3","","识别结果（约）"));
       items.forEach(it=>{
@@ -857,7 +914,12 @@ function openAI(photo,albumFirst){
           openMealEditor(S.active,S.viewDate,{id:uid(),name:String(it.name||""),
             label:String(it.label||"1份"),k:num(it.k),pr:num(it.pr),f:num(it.f),c:num(it.c),
             meal:"l",time:new Date().toTimeString().slice(0,5),photo:dataUrl});}));});
-    }).catch(()=>{result.textContent="";toast("识别失败，检查 Key/接口地址，或改用食物库");});};
+    }).catch(e=>{
+      result.textContent="";
+      result.appendChild(el("div","info-line","识别失败："+(e&&e.message?e.message:e)));
+      result.appendChild(el("p","muted",
+        "可以到「我的 → AI 拍照识别」点「测试连接」排查，或改用食物库 / 手动记录。"));
+      toast("识别失败，详情见上方");});};
   const pb=el("div","photo-btns");pb.style.marginTop="14px";sheet.appendChild(pb);
   pb.appendChild(btn("📷 拍照识别","btn btn-pink btn-sm",()=>pickPhoto(true,run)));
   pb.appendChild(btn("🖼 从相册选图","btn btn-pink btn-sm",()=>pickPhoto(false,run)));
@@ -1659,14 +1721,54 @@ function pageMe(page){
 
   const ai=card(page,"AI 拍照识别");
   ai.appendChild(el("div","muted",
-    "填自己的 API Key 才能用拍照识别。Key 只存这台设备浏览器里，导出文件不含 Key；不要把含 Key 的旧导出文件发给别人。"));
-  const aiKey=field(ai,"API Key",textInput(S.ai.key,"sk-...","password"));
+    "先选服务商，再填对应的 API Key。智谱 glm-4v-flash 是免费视觉模型，可先用它试；"+
+    "Gemini 请用 Google AI Studio 申请的 Key；OpenAI 需账户有额度。"+
+    "Key 只存这台设备浏览器里，导出文件不含 Key；不要把含 Key 的旧导出文件发给别人。"));
+  const aiCfg0=aiConfig();
+  let aiProvider=aiCfg0.provider;
+  ai.appendChild(el("div","muted","服务商"));
+  const aiChips=el("div","chip-row");ai.appendChild(aiChips);
+  const aiKey=field(ai,"API Key",textInput(S.ai.key,"填服务商给你的 Key","password"));
   const aiEndpoint=field(ai,"接口地址（OpenAI 兼容）",
-    textInput(S.ai.endpoint,"https://api.openai.com/v1/chat/completions"));
-  const aiModel=field(ai,"模型名",textInput(S.ai.model,"gpt-4o-mini"));
-  ai.appendChild(btn("保存 AI 设置","btn btn-primary btn-sm",()=>{
-    S.ai.key=aiKey.value.trim();S.ai.endpoint=aiEndpoint.value.trim();
-    S.ai.model=aiModel.value.trim();save();toast("已保存");}));
+    textInput(aiCfg0.endpoint,AI_PRESETS.zhipu.endpoint));
+  const aiModel=field(ai,"模型名",textInput(aiCfg0.model,AI_PRESETS.zhipu.model));
+  const drawAiChips=()=>{
+    aiChips.textContent="";
+    Object.entries(AI_PRESETS).forEach(([key,preset])=>{
+      aiChips.appendChild(btn(preset.label,
+        "chip"+(key===aiProvider?" active":""),()=>{
+          aiProvider=key;
+          if(key!=="custom"){
+            aiEndpoint.value=preset.endpoint;aiModel.value=preset.model;}
+          drawAiChips();}));});};
+  drawAiChips();
+  [aiEndpoint,aiModel].forEach(inp=>inp.addEventListener("input",()=>{
+    const preset=AI_PRESETS[aiProvider];
+    if(aiProvider!=="custom"&&(aiEndpoint.value.trim()!==preset.endpoint||
+      aiModel.value.trim()!==preset.model)){aiProvider="custom";drawAiChips();}}));
+  const aiStatus=el("div","muted");aiStatus.style.marginTop="10px";
+  const saveAi=()=>{
+    S.ai={provider:aiProvider,key:aiKey.value.trim(),
+      endpoint:aiEndpoint.value.trim(),model:aiModel.value.trim()};save();};
+  const aiSetBtns=el("div","data-btns");aiSetBtns.style.marginTop="4px";ai.appendChild(aiSetBtns);
+  aiSetBtns.appendChild(btn("保存 AI 设置","btn btn-primary btn-sm",()=>{
+    saveAi();toast("已保存");}));
+  aiSetBtns.appendChild(btn("测试连接","btn btn-ghost btn-sm",()=>{
+    saveAi();
+    const cfg=aiConfig();
+    if(!cfg.key){aiStatus.textContent="先填 API Key 再测试。";return;}
+    if(!cfg.endpoint||!cfg.model){
+      aiStatus.textContent="接口地址或模型名是空的，选一个服务商预设或补全后再测。";return;}
+    aiStatus.textContent="测试中…（已保存当前设置）";
+    aiChat(cfg,[{role:"user",content:"只回复：连接成功"}],32)
+    .then(j=>{
+      const txt=(j.choices&&j.choices[0]&&j.choices[0].message&&
+        j.choices[0].message.content)||"";
+      aiStatus.textContent="✅ 连接成功："+AI_PRESETS[cfg.provider].label+
+        " 已响应（模型 "+cfg.model+"）"+
+        (txt?"，回复："+String(txt).slice(0,40):"")+"。可以拍照识别了。";})
+    .catch(e=>{aiStatus.textContent="❌ 测试失败："+(e&&e.message?e.message:e);});}));
+  ai.appendChild(aiStatus);
   const aiBtns=el("div","photo-btns");aiBtns.style.marginTop="12px";aiBtns.style.marginBottom="0";
   ai.appendChild(aiBtns);
   aiBtns.appendChild(btn("📷 拍照识别","btn btn-pink btn-sm",()=>openAI(null)));
@@ -1676,7 +1778,7 @@ function pageMe(page){
   const dataBtns=el("div","data-btns");data.appendChild(dataBtns);
   dataBtns.appendChild(btn("导出 JSON","btn btn-ghost btn-sm",()=>{
     const copy=JSON.parse(JSON.stringify(S));
-    copy.ai={key:"",endpoint:S.ai.endpoint,model:S.ai.model};
+    copy.ai={provider:aiProviderOf(S.ai),key:"",endpoint:S.ai.endpoint,model:S.ai.model};
     download("轻卡日记备份-"+todayStr()+".json",JSON.stringify(copy,null,2));
     toast("已导出（不含 API Key）");}));
   dataBtns.appendChild(btn("导出 CSV","btn btn-ghost btn-sm",()=>{
@@ -1695,6 +1797,7 @@ function pageMe(page){
         let d;try{d=JSON.parse(txt);}catch(e){toast("文件不是有效的 JSON");return;}
         if(d.profiles&&d.profiles.p1){
           const keepKey=S.ai.key;S=Object.assign(defaultState(),d);
+          if(!S.ai)S.ai=defaultState().ai;
           S.ai.key=keepKey;save();applyTheme();render();toast("备份已导入");
         }else if(d.days||d.profile){
           const n=importLegacy(d);save();applyTheme();render();
